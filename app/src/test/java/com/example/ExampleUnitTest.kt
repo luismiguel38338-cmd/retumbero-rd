@@ -34,4 +34,11 @@ class ExampleUnitTest {
         }
         assertTrue("Expected 1kHz boost > 0.75, was $peakOut", peakOut > 0.75)
     }
+
+    @Test
+    fun heavy_bass_preset_boosts_low_bands() {
+        val heavyBass = EqPreset.HEAVY_BASS.gainsDb
+        assertTrue(heavyBass[0] > 0f && heavyBass[1] > 0f)
+        assertEquals(0f, EqPreset.FLAT.gainsDb.maxOf { kotlin.math.abs(it) }, 0.001f)
+    }
 }
