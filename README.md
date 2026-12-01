@@ -17,12 +17,12 @@
 
 ## Compilación automática en GitHub (GitHub Actions)
 
-El repositorio incluye el Gradle Wrapper completo (`gradlew`, `gradlew.bat`, `gradle/wrapper/`) y el flujo `.github/workflows/build.yml` listo para compilar en `ubuntu-latest`:
+El repositorio incluye el Gradle Wrapper completo (`gradlew`, `gradlew.bat`, `gradle/wrapper/`) y el flujo `.github/workflows/build.yml` listo para compilar en `ubuntu-latest` (incluso si al subir el repo faltara `gradlew` o `debug.keystore`, el flujo los genera automáticamente con Gradle `9.3.1`):
 
-1. Sube el proyecto a un repositorio en GitHub.
+1. Sube el proyecto completo a un repositorio en GitHub.
 2. En cada `push` o `pull_request` hacia `main` / `master` (o manualmente desde la pestaña **Actions → Build Retumbero RD Android APK → Run workflow**), GitHub Actions ejecutará:
-   - `./gradlew assembleDebug`
-   - `./gradlew testDebugUnitTest`
+   - `./gradlew assembleDebug --no-daemon`
+   - `./gradlew testDebugUnitTest --no-daemon`
 3. Al finalizar, descarga el APK desde la sección **Artifacts** (`retumbero-rd-debug-apk`).
 
 ---
