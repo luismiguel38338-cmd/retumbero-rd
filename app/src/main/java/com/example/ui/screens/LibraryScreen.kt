@@ -29,13 +29,18 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -43,7 +48,9 @@ import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -119,6 +126,13 @@ fun LibraryScreen(
     onOpenRingtoneMaker: (Long?) -> Unit,
     onOpenCarMode: () -> Unit,
     onOpenSettings: () -> Unit,
+    onEditTrack: (Long) -> Unit,
+    onShareTrack: (Long) -> Unit,
+    onOpenFolders: () -> Unit,
+    onOpenDuplicates: () -> Unit,
+    onOpenHiddenFolders: () -> Unit,
+    onOpenVideos: () -> Unit,
+    onOpenToolsHub: () -> Unit,
     onRescanLibrary: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -221,6 +235,46 @@ fun LibraryScreen(
                                     topMenuExpanded = false
                                     pendingTrackForPlaylist = null
                                     showCreatePlaylistDialog = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Todas las herramientas", color = colors.textPrimary) },
+                                leadingIcon = { Icon(Icons.Rounded.Apps, null, tint = colors.accentBright) },
+                                onClick = {
+                                    topMenuExpanded = false
+                                    onOpenToolsHub()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Mis carpetas", color = colors.textPrimary) },
+                                leadingIcon = { Icon(Icons.Rounded.Folder, null, tint = colors.accent) },
+                                onClick = {
+                                    topMenuExpanded = false
+                                    onOpenFolders()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Videos del teléfono", color = colors.textPrimary) },
+                                leadingIcon = { Icon(Icons.Rounded.VideoLibrary, null, tint = colors.accentBright) },
+                                onClick = {
+                                    topMenuExpanded = false
+                                    onOpenVideos()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Limpiar duplicados", color = colors.textPrimary) },
+                                leadingIcon = { Icon(Icons.Rounded.CleaningServices, null, tint = colors.accent) },
+                                onClick = {
+                                    topMenuExpanded = false
+                                    onOpenDuplicates()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Carpetas ocultas", color = colors.textPrimary) },
+                                leadingIcon = { Icon(Icons.Rounded.FolderOff, null, tint = colors.accent) },
+                                onClick = {
+                                    topMenuExpanded = false
+                                    onOpenHiddenFolders()
                                 },
                             )
                             DropdownMenuItem(
@@ -388,6 +442,8 @@ fun LibraryScreen(
                                         onToggleFavorite = { onToggleFavorite(track.id) },
                                         onAddToPlaylist = { pendingTrackForPlaylist = track },
                                         onMakeRingtone = { onOpenRingtoneMaker(track.id) },
+                                        onEditTrack = { onEditTrack(track.id) },
+                                        onShareTrack = { onShareTrack(track.id) },
                                         onShowDetails = { detailsTrack = track },
                                     )
                                 }
@@ -418,6 +474,8 @@ fun LibraryScreen(
                                 onToggleFavorite = onToggleFavorite,
                                 onAddToPlaylist = { pendingTrackForPlaylist = it },
                                 onMakeRingtone = { onOpenRingtoneMaker(it.id) },
+                                onEditTrack = { onEditTrack(it.id) },
+                                onShareTrack = { onShareTrack(it.id) },
                                 onShowDetails = { detailsTrack = it },
                             )
                         } else {
@@ -502,6 +560,8 @@ fun LibraryScreen(
                                 onToggleFavorite = onToggleFavorite,
                                 onAddToPlaylist = { pendingTrackForPlaylist = it },
                                 onMakeRingtone = { onOpenRingtoneMaker(it.id) },
+                                onEditTrack = { onEditTrack(it.id) },
+                                onShareTrack = { onShareTrack(it.id) },
                                 onShowDetails = { detailsTrack = it },
                             )
                         } else {
@@ -600,6 +660,8 @@ fun LibraryScreen(
                                 onToggleFavorite = onToggleFavorite,
                                 onAddToPlaylist = { pendingTrackForPlaylist = it },
                                 onMakeRingtone = { onOpenRingtoneMaker(it.id) },
+                                onEditTrack = { onEditTrack(it.id) },
+                                onShareTrack = { onShareTrack(it.id) },
                                 onShowDetails = { detailsTrack = it },
                                 onRemoveFromPlaylist = if (customPl != null) {
                                     { tr -> onRemoveTrackFromPlaylist(customPl.id, tr.id) }
@@ -804,6 +866,8 @@ private fun LibraryTrackRow(
     onToggleFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onMakeRingtone: () -> Unit,
+    onEditTrack: () -> Unit,
+    onShareTrack: () -> Unit,
     onShowDetails: () -> Unit,
     onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
@@ -942,6 +1006,22 @@ private fun LibraryTrackRow(
                         onMakeRingtone()
                     },
                 )
+                DropdownMenuItem(
+                    text = { Text("Editar canción", color = colors.textPrimary) },
+                    leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = colors.accent) },
+                    onClick = {
+                        menuOpen = false
+                        onEditTrack()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Compartir canción", color = colors.textPrimary) },
+                    leadingIcon = { Icon(Icons.Rounded.Share, null, tint = colors.accentBright) },
+                    onClick = {
+                        menuOpen = false
+                        onShareTrack()
+                    },
+                )
                 if (onRemoveFromPlaylist != null) {
                     DropdownMenuItem(
                         text = { Text("Quitar de esta lista", color = Color(0xFFFF6B6B)) },
@@ -978,6 +1058,8 @@ private fun DrillDownTrackList(
     onToggleFavorite: (Long) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
     onMakeRingtone: (Track) -> Unit,
+    onEditTrack: (Track) -> Unit,
+    onShareTrack: (Track) -> Unit,
     onShowDetails: (Track) -> Unit,
     onRemoveFromPlaylist: ((Track) -> Unit)? = null,
 ) {
@@ -1027,6 +1109,8 @@ private fun DrillDownTrackList(
                         onToggleFavorite = { onToggleFavorite(track.id) },
                         onAddToPlaylist = { onAddToPlaylist(track) },
                         onMakeRingtone = { onMakeRingtone(track) },
+                        onEditTrack = { onEditTrack(track) },
+                        onShareTrack = { onShareTrack(track) },
                         onShowDetails = { onShowDetails(track) },
                         onRemoveFromPlaylist = onRemoveFromPlaylist?.let { fn -> { fn(track) } },
                     )

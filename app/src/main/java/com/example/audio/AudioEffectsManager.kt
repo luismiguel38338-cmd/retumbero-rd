@@ -5,6 +5,7 @@ import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
 import androidx.media3.common.C
+import com.example.model.AppSettings
 import com.example.model.EqualizerState
 import com.example.model.SoundEffectsState
 import kotlin.math.max
@@ -24,13 +25,12 @@ class AudioEffectsManager(
 
     private var lastEqState = EqualizerState()
     private var lastEffectsState = SoundEffectsState()
-    private var eqAlwaysActive = true
-    private var highQuality = true
+    private var lastSettings = AppSettings()
 
     fun attachToSession(sessionId: Int) {
         if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId == 0) return
         if (sessionId == currentSessionId && bassBoost != null) {
-            applyStates(lastEqState, lastEffectsState, eqAlwaysActive, highQuality)
+            applyStates(lastEqState, lastEffectsState, lastSettings)
             return
         }
 
@@ -65,33 +65,30 @@ class AudioEffectsManager(
             virtualizerSupported = virtOk,
             loudnessSupported = loudOk,
         )
-        applyStates(lastEqState, lastEffectsState, eqAlwaysActive, highQuality)
+        applyStates(lastEqState, lastEffectsState, lastSettings)
     }
 
     fun applyStates(
         equalizer: EqualizerState,
         effects: SoundEffectsState,
-        alwaysActive: Boolean,
-        highAudioQuality: Boolean,
+        settings: AppSettings,
     ) {
         lastEqState = equalizer
         lastEffectsState = effects
-        eqAlwaysActive = alwaysActive
-        highQuality = highAudioQuality
+        lastSettings = settings
 
         audioProcessor.updateSettings(
             equalizer = equalizer,
             effects = effects,
-            alwaysActive = alwaysActive,
-            highQuality = highAudioQuality,
+            settings = settings,
         )
 
-        // 1. Native BassBoost (0..1000)
         runCatching {
             bassBoost?.let { bb ->
-                val enabled = effects.retumbeMode || effects.bassBoostEnabled || equalizer.enabled
+                val enabled = effects.retumbeMode || effects.subwooferMode || effects.bassBoostEnabled || equalizer.enabled
                 val pct = when {
                     effects.retumbeMode -> max(effects.bassBoostPercent, 95)
+                    effects.subwooferMode -> max(effects.subwooferLevelPercent, effects.bassBoostPercent)
                     effects.bassBoostEnabled -> effects.bassBoostPercent
                     equalizer.enabled -> equalizer.bassBoostPercent
                     else -> 0
@@ -103,7 +100,6 @@ class AudioEffectsManager(
             }
         }
 
-        // 2. Native Virtualizer (0..1000)
         runCatching {
             virtualizer?.let { virt ->
                 val pct = when {
@@ -118,7 +114,6 @@ class AudioEffectsManager(
             }
         }
 
-        // 3. Native PresetReverb (Sala / Placa / Hall)
         runCatching {
             presetReverb?.let { rev ->
                 val active = effects.reverbEnabled && effects.reverbPercent > 0
@@ -129,18 +124,18 @@ class AudioEffectsManager(
             }
         }
 
-        // 4. Native LoudnessEnhancer (0..1200 mB)
         runCatching {
             loudnessEnhancer?.let { le ->
                 val active = effects.retumbeMode || (effects.volumeAmpEnabled && effects.volumeAmpPercent > 0)
                 le.enabled = active
                 if (active) {
+                    val safeScale = (settings.safeVolumeLimitPercent.coerceIn(50, 100) / 100f)
                     val gainMb = if (effects.retumbeMode) {
-                        750 + (effects.volumeAmpPercent * 4)
+                        (750 + (effects.volumeAmpPercent * 4)) * safeScale
                     } else {
-                        effects.volumeAmpPercent * 9
+                        (effects.volumeAmpPercent * 9) * safeScale
                     }
-                    le.setTargetGain(gainMb.coerceIn(0, 1200))
+                    le.setTargetGain(gainMb.toInt().coerceIn(0, 1200))
                 }
             }
         }

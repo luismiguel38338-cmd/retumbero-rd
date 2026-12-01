@@ -1,6 +1,6 @@
 package com.example.model
 
-import androidx.compose.ui.graphics.Color
+import kotlinx.serialization.Serializable
 
 val EQ_FREQUENCIES_HZ = intArrayOf(31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
 val EQ_BAND_LABELS = listOf("31", "62", "125", "250", "500", "1K", "2K", "4K", "8K", "16K")
@@ -8,6 +8,7 @@ val EQ_BAND_LABELS = listOf("31", "62", "125", "250", "500", "1K", "2K", "4K", "
 const val EQ_MIN_DB = -12f
 const val EQ_MAX_DB = 12f
 
+@Serializable
 enum class EqPreset(
     val label: String,
     val gainsDb: List<Float>,
@@ -21,12 +22,14 @@ enum class EqPreset(
     FLAT("Plano", listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)),
 }
 
+@Serializable
 enum class ReverbType(val label: String, val androidPreset: Short) {
     SALA("Sala", 2.toShort()),   // PresetReverb.PRESET_MEDIUMROOM
     PLACA("Placa", 5.toShort()), // PresetReverb.PRESET_PLATE
     HALL("Hall", 4.toShort()),   // PresetReverb.PRESET_LARGEHALL
 }
 
+@Serializable
 data class EqualizerState(
     val enabled: Boolean = true,
     val preset: EqPreset = EqPreset.CUSTOM,
@@ -35,6 +38,7 @@ data class EqualizerState(
     val virtualizerPercent: Int = 40,
 )
 
+@Serializable
 data class SoundEffectsState(
     val retumbeMode: Boolean = false,
     val bassBoostEnabled: Boolean = true,
@@ -48,31 +52,11 @@ data class SoundEffectsState(
     val volumeAmpPercent: Int = 60,
     val nightCompressorEnabled: Boolean = false,
     val balance: Float = 0f, // -1f (Left) .. 0f (Center) .. 1f (Right)
+    val subwooferMode: Boolean = false,
+    val subwooferLevelPercent: Int = 80,
 )
 
-enum class AppThemeOption(
-    val label: String,
-    val backgroundHex: Color,
-    val surfaceHex: Color,
-    val surfaceElevatedHex: Color,
-) {
-    DARK("Oscuro", Color(0xFF0D0D0F), Color(0xFF17171B), Color(0xFF212127)),
-    AMOLED("Negro OLED", Color(0xFF000000), Color(0xFF0E0E11), Color(0xFF19191F)),
-    CHARCOAL("Carbón", Color(0xFF13151A), Color(0xFF1C1F26), Color(0xFF262A33)),
-}
-
-enum class AccentColorOption(
-    val label: String,
-    val primary: Color,
-    val bright: Color,
-    val deep: Color,
-) {
-    ORANGE("Naranja", Color(0xFFFF4D1A), Color(0xFFFF7238), Color(0xFFC72B08)),
-    FIRE_RED("Rojo Fuego", Color(0xFFFF2E2E), Color(0xFFFF5E4D), Color(0xFFB81414)),
-    AMBER("Ámbar", Color(0xFFFF7A00), Color(0xFFFFA033), Color(0xFFCC5500)),
-    CORAL("Coral", Color(0xFFFF5238), Color(0xFFFF7E67), Color(0xFFD12D19)),
-}
-
+@Serializable
 enum class SortOption(val label: String) {
     TITLE("Título"),
     ARTIST("Artista"),
@@ -80,7 +64,7 @@ enum class SortOption(val label: String) {
 }
 
 enum class SleepTimerOption(val label: String, val minutes: Int) {
-    OFF("Desactivado", 0),
+    OFF("Nunca", 0),
     MIN_15("15 minutos", 15),
     MIN_30("30 minutos", 30),
     MIN_45("45 minutos", 45),
@@ -93,15 +77,24 @@ enum class RepeatModeState {
     ONE,
 }
 
+@Serializable
 data class AppSettings(
-    val theme: AppThemeOption = AppThemeOption.DARK,
-    val accent: AccentColorOption = AccentColorOption.ORANGE,
-    val eqAlwaysActive: Boolean = true,
+    val speakerProtection: Boolean = true,
+    val dangerousLevelWarning: Boolean = true,
+    val smoothEqTransitions: Boolean = true,
+    val safeVolumeLimitPercent: Int = 90,
     val gaplessPlayback: Boolean = true,
     val crossfadeSeconds: Int = 6,
     val sleepTimerMinutes: Int = 0,
+    val keepScreenOn: Boolean = false,
     val showLyrics: Boolean = true,
     val highAudioQuality: Boolean = true,
     val sortOption: SortOption = SortOption.TITLE,
     val playbackNotifications: Boolean = true,
+    val evenVolumeEnabled: Boolean = false,
+    val shakeToChangeEnabled: Boolean = false,
+    val shakeSensitivity: Float = 0.65f,
+    val floatingPlayerEnabled: Boolean = false,
+    val playbackSpeed: Float = 1.0f,
+    val playbackPitchSemitones: Int = 0,
 )

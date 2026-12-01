@@ -6,6 +6,7 @@ import android.media.AudioManager
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.pow
 
 data class PlaybackUiState(
     val currentTrack: Track? = null,
@@ -36,6 +38,8 @@ data class PlaybackUiState(
     val currentIndex: Int = -1,
     val volumeFraction: Float = 0.72f,
     val sleepTimerRemainingSec: Int = 0,
+    val playbackSpeed: Float = 1.0f,
+    val pitchSemitones: Int = 0,
 )
 
 class PlaybackController(
@@ -55,7 +59,14 @@ class PlaybackController(
     private var activeTracks: List<Track> = emptyList()
     private var crossfadeSeconds: Int = 6
     private var gaplessEnabled: Boolean = true
+    private var safeVolumeLimitPct: Int = 90
     private var lastLoadedArtTrackId: Long? = null
+
+    private var speedVal: Float = 1.0f
+    private var pitchSemi: Int = 0
+
+    var onTrackStartedCallback: ((Track) -> Unit)? = null
+    var onSaveResumeCallback: ((Track, Long, Long) -> Unit)? = null
 
     private val _state = MutableStateFlow(
         PlaybackUiState(volumeFraction = readSystemVolumeFraction())
@@ -69,12 +80,18 @@ class PlaybackController(
                 startProgressLoop()
             } else {
                 audioProcessor.clearSpectrum()
+                _state.value.currentTrack?.let { tr ->
+                    val pos = mediaController?.currentPosition?.coerceAtLeast(0L) ?: _state.value.positionMs
+                    val dur = mediaController?.duration?.takeIf { d -> d > 0L } ?: _state.value.durationMs
+                    onSaveResumeCallback?.invoke(tr, pos, dur)
+                }
             }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             syncCurrentTrackFromPlayer()
             refreshArtworkForNotification()
+            _state.value.currentTrack?.let { onTrackStartedCallback?.invoke(it) }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -109,6 +126,7 @@ class PlaybackController(
                     val controller = future.get()
                     mediaController = controller
                     controller.addListener(playerListener)
+                    applySpeedAndPitchToPlayer(controller)
                     syncCurrentTrackFromPlayer()
                     if (controller.isPlaying) {
                         startProgressLoop()
@@ -119,10 +137,35 @@ class PlaybackController(
         )
     }
 
-    fun updatePlaybackSettings(crossfadeSec: Int, gapless: Boolean) {
+    fun updatePlaybackSettings(
+        crossfadeSec: Int,
+        gapless: Boolean,
+        safeVolumeLimitPercent: Int,
+        speed: Float,
+        pitchSemitones: Int,
+    ) {
         crossfadeSeconds = crossfadeSec.coerceIn(0, 12)
         gaplessEnabled = gapless
+        safeVolumeLimitPct = safeVolumeLimitPercent.coerceIn(50, 100)
         gaplessPlaybackFlow.value = gapless
+        speedVal = speed.coerceIn(0.5f, 2.0f)
+        pitchSemi = pitchSemitones.coerceIn(-6, 6)
+        _state.update { it.copy(playbackSpeed = speedVal, pitchSemitones = pitchSemi) }
+        mediaController?.let { applySpeedAndPitchToPlayer(it) }
+    }
+
+    fun setSpeedAndPitch(speed: Float, semitones: Int) {
+        speedVal = speed.coerceIn(0.5f, 2.0f)
+        pitchSemi = semitones.coerceIn(-6, 6)
+        _state.update { it.copy(playbackSpeed = speedVal, pitchSemitones = pitchSemi) }
+        mediaController?.let { applySpeedAndPitchToPlayer(it) }
+    }
+
+    private fun applySpeedAndPitchToPlayer(controller: MediaController) {
+        val pitchFactor = 2.0.pow(pitchSemi / 12.0).toFloat().coerceIn(0.5f, 2.0f)
+        runCatching {
+            controller.playbackParameters = PlaybackParameters(speedVal, pitchFactor)
+        }
     }
 
     fun setQueueIfEmpty(tracks: List<Track>, preferredTrackId: Long?) {
@@ -162,7 +205,16 @@ class PlaybackController(
         }
     }
 
-    fun playTrackList(tracks: List<Track>, startIndex: Int) {
+    fun refreshTracksMetadata(updatedTracks: List<Track>) {
+        activeTracks = updatedTracks
+        val current = _state.value.currentTrack ?: return
+        val fresh = updatedTracks.firstOrNull { it.id == current.id } ?: return
+        _state.update { it.copy(currentTrack = fresh, queue = updatedTracks) }
+        lastLoadedArtTrackId = null
+        refreshArtworkForNotification()
+    }
+
+    fun playTrackList(tracks: List<Track>, startIndex: Int, startPositionMs: Long = 0L) {
         if (tracks.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
         activeTracks = tracks
@@ -182,8 +234,9 @@ class PlaybackController(
         }
 
         val items = tracks.map { it.toMediaItem(null) }
-        controller.setMediaItems(items, safeIndex, 0L)
+        controller.setMediaItems(items, safeIndex, startPositionMs.coerceAtLeast(0L))
         controller.prepare()
+        applySpeedAndPitchToPlayer(controller)
         controller.play()
         audioProcessor.setFadeGain(1f)
         _state.update {
@@ -192,10 +245,11 @@ class PlaybackController(
                 queue = tracks,
                 currentIndex = safeIndex,
                 durationMs = tracks[safeIndex].durationMs,
-                positionMs = 0L,
+                positionMs = startPositionMs.coerceAtLeast(0L),
                 isPlaying = true,
             )
         }
+        onTrackStartedCallback?.invoke(tracks[safeIndex])
         refreshArtworkForNotification()
     }
 
@@ -287,7 +341,8 @@ class PlaybackController(
     }
 
     fun setVolumeFraction(fraction: Float) {
-        val clamped = fraction.coerceIn(0f, 1f)
+        val ceiling = (safeVolumeLimitPct / 100f).coerceIn(0.5f, 1f)
+        val clamped = fraction.coerceIn(0f, ceiling)
         _state.update { it.copy(volumeFraction = clamped) }
         val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val targetStep = (clamped * maxVol).toInt().coerceIn(0, maxVol)
@@ -330,6 +385,7 @@ class PlaybackController(
     private fun startProgressLoop() {
         progressJob?.cancel()
         progressJob = scope.launch {
+            var tickCount = 0
             while (isActive) {
                 val controller = mediaController
                 if (controller != null) {
@@ -338,7 +394,6 @@ class PlaybackController(
                         ?: _state.value.currentTrack?.durationMs
                         ?: 0L
 
-                    // Real-time Crossfade envelope
                     val cfMs = crossfadeSeconds * 1000L
                     if (cfMs > 0L && dur > cfMs * 2L && controller.isPlaying) {
                         val fadeGain = when {
@@ -359,6 +414,14 @@ class PlaybackController(
                             volumeFraction = readSystemVolumeFraction(),
                         )
                     }
+
+                    tickCount++
+                    if (tickCount % 25 == 0) {
+                        _state.value.currentTrack?.let { tr ->
+                            onSaveResumeCallback?.invoke(tr, pos, dur)
+                        }
+                    }
+
                     if (!controller.isPlaying) break
                 } else {
                     break
@@ -417,7 +480,7 @@ class PlaybackController(
             .setAlbumTitle(album)
         if (artworkBytes != null) {
             metaBuilder.setArtworkData(artworkBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-        } else if (albumArtUri != null) {
+        } else if (albumArtUri != null && albumArtUri.scheme != "file") {
             metaBuilder.setArtworkUri(albumArtUri)
         }
         return MediaItem.Builder()

@@ -30,22 +30,27 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -109,6 +114,11 @@ fun PlayerScreen(
     onNavigatePartyMode: () -> Unit,
     onNavigateRingtoneMaker: (Long?) -> Unit,
     onNavigateCarMode: () -> Unit,
+    onNavigateSpeedPitch: () -> Unit,
+    onNavigateEditTrack: (Long?) -> Unit,
+    onNavigateShareTrack: (Long?) -> Unit,
+    onNavigateCastToTv: () -> Unit,
+    onNavigateFloatingPlayer: () -> Unit,
     onNavigateSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -252,6 +262,46 @@ fun PlayerScreen(
                             onClick = {
                                 menuExpanded = false
                                 onNavigateRingtoneMaker(track?.id)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Velocidad y tono", color = colors.textPrimary) },
+                            leadingIcon = { Icon(Icons.Rounded.Speed, null, tint = colors.accentBright) },
+                            onClick = {
+                                menuExpanded = false
+                                onNavigateSpeedPitch()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Editar canción", color = colors.textPrimary) },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = colors.accent) },
+                            onClick = {
+                                menuExpanded = false
+                                onNavigateEditTrack(track?.id)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Compartir canción", color = colors.textPrimary) },
+                            leadingIcon = { Icon(Icons.Rounded.Share, null, tint = colors.accentBright) },
+                            onClick = {
+                                menuExpanded = false
+                                onNavigateShareTrack(track?.id)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Enviar a la TV", color = colors.textPrimary) },
+                            leadingIcon = { Icon(Icons.Rounded.Cast, null, tint = colors.accent) },
+                            onClick = {
+                                menuExpanded = false
+                                onNavigateCastToTv()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Mini reproductor flotante", color = colors.textPrimary) },
+                            leadingIcon = { Icon(Icons.Rounded.PictureInPictureAlt, null, tint = colors.accentBright) },
+                            onClick = {
+                                menuExpanded = false
+                                onNavigateFloatingPlayer()
                             },
                         )
                         DropdownMenuItem(

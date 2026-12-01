@@ -28,9 +28,4 @@
     <string name="tab_artists">Artistas</string>
     <string name="tab_playlists">Listas</string>
     <string name="settings_title">Ajustes</string>
-    <string name="settings_footer">Retumbero RD versión 1.0 — Hecho por LM Produce</string>
-    <string name="permission_title">Tu música local, sin internet</string>
-    <string name="permission_description">Retumbero RD reproduce únicamente las canciones guardadas en la memoria de tu teléfono. Necesitamos permiso de audio para cargar tus archivos, portadas y álbumes.</string>
-    <string name="permission_grant_button">Permitir acceso a mi música</string>
-    <string name="permission_settings_button">Abrir ajustes del sistema</string>
 </resources>

@@ -1,10 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,29 +19,35 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.HighQuality
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.PauseCircleOutline
+import androidx.compose.material.icons.rounded.ScreenLockPortrait
+import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -54,7 +59,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -64,39 +68,49 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.model.AccentColorOption
 import com.example.model.AppSettings
-import com.example.model.AppThemeOption
 import com.example.model.SleepTimerOption
 import com.example.model.SortOption
 import com.example.ui.components.formatSleepRemaining
+import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalRetumberoColors
 import com.example.ui.theme.SpaceGroteskFamily
+import kotlin.math.roundToInt
 
+/**
+ * Screen 6 (PDF page 7): AJUSTES.
+ * Strictly audio-safety + playback controls only (NO themes, NO accent pickers, NO footer version text).
+ */
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    eqEnabled: Boolean,
     sleepRemainingSec: Int,
     onBack: () -> Unit,
-    onSelectTheme: (AppThemeOption) -> Unit,
-    onSelectAccent: (AccentColorOption) -> Unit,
-    onToggleEqAlwaysActive: (Boolean) -> Unit,
-    onToggleGapless: (Boolean) -> Unit,
+    onToggleEqEnabled: (Boolean) -> Unit,
+    onToggleSpeakerProtection: (Boolean) -> Unit,
+    onToggleDangerousWarning: (Boolean) -> Unit,
+    onToggleSmoothEq: (Boolean) -> Unit,
+    onSafeVolumeLimitChange: (Int) -> Unit,
+    onToggleEvenVolume: (Boolean) -> Unit,
     onSelectCrossfade: (Int) -> Unit,
+    onToggleGapless: (Boolean) -> Unit,
     onSelectSleepTimer: (Int) -> Unit,
+    onToggleKeepScreenOn: (Boolean) -> Unit,
+    onToggleShakeToChange: (Boolean) -> Unit,
     onToggleShowLyrics: (Boolean) -> Unit,
     onToggleHighQuality: (Boolean) -> Unit,
     onSelectSortOrder: (SortOption) -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
+    onResetAllSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalRetumberoColors.current
 
-    var showThemeDialog by remember { mutableStateOf(false) }
-    var showAccentDialog by remember { mutableStateOf(false) }
     var showCrossfadeDialog by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
     var showSortDialog by remember { mutableStateOf(false) }
+    var showResetConfirmDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -157,105 +171,198 @@ fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            // SECTION: SONIDO (PDF page 7)
+            SettingsSectionLabel("SONIDO")
 
-            // 1. Tema
-            SettingsSelectorRow(
-                icon = Icons.Rounded.Palette,
-                iconTint = colors.accentBright,
-                title = "Tema",
-                valueText = settings.theme.label,
-                valueAccent = true,
-                onClick = { showThemeDialog = true },
-                testTag = "settings_theme_row",
-            )
-            SettingsDivider()
-
-            // 2. Color de acento
-            SettingsSelectorRow(
-                icon = Icons.Rounded.RadioButtonChecked,
-                iconTint = colors.accent,
-                title = "Color de acento",
-                valueText = settings.accent.label,
-                valueAccent = true,
-                onClick = { showAccentDialog = true },
-                testTag = "settings_accent_row",
-            )
-            SettingsDivider()
-
-            // 3. Ecualizador siempre activo
             SettingsSwitchRow(
                 icon = Icons.Rounded.Equalizer,
                 iconTint = colors.accent,
-                title = "Ecualizador siempre activo",
-                checked = settings.eqAlwaysActive,
-                onCheckedChange = onToggleEqAlwaysActive,
-                testTag = "settings_eq_always_switch",
+                title = "Ecualizador",
+                subtitle = "Toca para activarlo o desactivarlo — desactivado, el sonido sale original",
+                checked = eqEnabled,
+                onCheckedChange = onToggleEqEnabled,
+                testTag = "settings_eq_switch",
             )
             SettingsDivider()
 
-            // 4. Reproducción sin pausas
             SettingsSwitchRow(
-                icon = Icons.Rounded.AllInclusive,
+                icon = Icons.Rounded.Speaker,
                 iconTint = colors.accentBright,
-                title = "Reproducción sin pausas",
-                checked = settings.gaplessPlayback,
-                onCheckedChange = onToggleGapless,
-                testTag = "settings_gapless_switch",
+                title = "Protección de bocinas",
+                subtitle = "Te avisa antes de que algo se queme y suaviza picos",
+                checked = settings.speakerProtection,
+                onCheckedChange = onToggleSpeakerProtection,
+                testTag = "settings_speaker_protection_switch",
             )
             SettingsDivider()
 
-            // 5. Fundido cruzado
+            SettingsSwitchRow(
+                icon = Icons.Rounded.WarningAmber,
+                iconTint = colors.accentBright,
+                title = "Advertencia de nivel peligroso",
+                subtitle = null,
+                checked = settings.dangerousLevelWarning,
+                onCheckedChange = onToggleDangerousWarning,
+                testTag = "settings_danger_warning_switch",
+            )
+            SettingsDivider()
+
+            SettingsSwitchRow(
+                icon = Icons.Rounded.Waves,
+                iconTint = colors.accent,
+                title = "Cambios suaves del ecualizador",
+                subtitle = "Sin chasquidos ni ruidos al mover los controles",
+                checked = settings.smoothEqTransitions,
+                onCheckedChange = onToggleSmoothEq,
+                testTag = "settings_smooth_eq_switch",
+            )
+            SettingsDivider()
+
+            // Límite de volumen seguro (90% default)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp, horizontal = 4.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Text(
+                        text = "Límite de volumen seguro",
+                        color = colors.textPrimary,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 34.dp, top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Slider(
+                        value = settings.safeVolumeLimitPercent.toFloat(),
+                        onValueChange = { onSafeVolumeLimitChange(it.roundToInt()) },
+                        valueRange = 50f..100f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = colors.accentBright,
+                            activeTrackColor = colors.accent,
+                            inactiveTrackColor = Color(0xFF2B2B33),
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_safe_volume_slider"),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "${settings.safeVolumeLimitPercent}%",
+                        color = colors.accentBright,
+                        fontFamily = JetBrainsMonoFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                    )
+                }
+            }
+            SettingsDivider()
+
+            SettingsSwitchRow(
+                icon = Icons.Rounded.GraphicEq,
+                iconTint = colors.accent,
+                title = "Volumen parejo",
+                subtitle = "Equilibra automáticamente canciones bajas y altas",
+                checked = settings.evenVolumeEnabled,
+                onCheckedChange = onToggleEvenVolume,
+                testTag = "settings_even_volume_switch",
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // SECTION: REPRODUCCIÓN (PDF page 7)
+            SettingsSectionLabel("REPRODUCCIÓN")
+
             SettingsSelectorRow(
                 icon = Icons.Rounded.AutoAwesome,
                 iconTint = colors.accent,
                 title = "Fundido cruzado",
-                valueText = if (settings.crossfadeSeconds == 0) "Desactivado" else "${settings.crossfadeSeconds} segundos",
+                valueText = if (settings.crossfadeSeconds == 0) "Desactivado" else "${settings.crossfadeSeconds} s",
                 valueAccent = false,
                 onClick = { showCrossfadeDialog = true },
                 testTag = "settings_crossfade_row",
             )
             SettingsDivider()
 
-            // 6. Temporizador de apagado
+            SettingsSwitchRow(
+                icon = Icons.Rounded.PauseCircleOutline,
+                iconTint = colors.accentBright,
+                title = "Reproducción sin pausas",
+                subtitle = null,
+                checked = settings.gaplessPlayback,
+                onCheckedChange = onToggleGapless,
+                testTag = "settings_gapless_switch",
+            )
+            SettingsDivider()
+
             SettingsSelectorRow(
                 icon = Icons.Rounded.Timer,
-                iconTint = colors.accentBright,
+                iconTint = colors.accent,
                 title = "Temporizador de apagado",
-                valueText = if (sleepRemainingSec > 0) {
-                    formatSleepRemaining(sleepRemainingSec)
-                } else {
-                    "Desactivado"
-                },
+                valueText = if (sleepRemainingSec > 0) formatSleepRemaining(sleepRemainingSec) else "Nunca",
                 valueAccent = sleepRemainingSec > 0,
                 onClick = { showSleepDialog = true },
                 testTag = "settings_sleep_row",
             )
             SettingsDivider()
 
-            // 7. Mostrar letras de canciones
+            SettingsSwitchRow(
+                icon = Icons.Rounded.ScreenLockPortrait,
+                iconTint = colors.accent,
+                title = "Mantener pantalla encendida",
+                subtitle = null,
+                checked = settings.keepScreenOn,
+                onCheckedChange = onToggleKeepScreenOn,
+                testTag = "settings_keep_screen_switch",
+            )
+            SettingsDivider()
+
+            SettingsSwitchRow(
+                icon = Icons.Rounded.Vibration,
+                iconTint = colors.accentBright,
+                title = "Agita para cambiar",
+                subtitle = "1 agite = siguiente, 2 agites = anterior",
+                checked = settings.shakeToChangeEnabled,
+                onCheckedChange = onToggleShakeToChange,
+                testTag = "settings_shake_switch",
+            )
+            SettingsDivider()
+
             SettingsSwitchRow(
                 icon = Icons.Rounded.MusicNote,
                 iconTint = colors.accent,
                 title = "Mostrar letras de canciones",
+                subtitle = null,
                 checked = settings.showLyrics,
                 onCheckedChange = onToggleShowLyrics,
                 testTag = "settings_lyrics_switch",
             )
             SettingsDivider()
 
-            // 8. Calidad de audio alta
             SettingsSwitchRow(
                 icon = Icons.Rounded.HighQuality,
                 iconTint = colors.accentBright,
                 title = "Calidad de audio alta",
+                subtitle = null,
                 checked = settings.highAudioQuality,
                 onCheckedChange = onToggleHighQuality,
                 testTag = "settings_high_quality_switch",
             )
             SettingsDivider()
 
-            // 9. Ordenar biblioteca por
             SettingsSelectorRow(
                 icon = Icons.AutoMirrored.Rounded.Sort,
                 iconTint = colors.accent,
@@ -267,96 +374,45 @@ fun SettingsScreen(
             )
             SettingsDivider()
 
-            // 10. Notificaciones de reproducción
             SettingsSwitchRow(
                 icon = Icons.Rounded.Notifications,
                 iconTint = colors.accentBright,
                 title = "Notificaciones de reproducción",
+                subtitle = null,
                 checked = settings.playbackNotifications,
                 onCheckedChange = onToggleNotifications,
                 testTag = "settings_notifications_switch",
             )
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Footer Card matching PDF page 7
-            val footerShape = RoundedCornerShape(16.dp)
-            Row(
+            // SECTION: GENERAL (PDF page 7)
+            SettingsSectionLabel("GENERAL")
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedButton(
+                onClick = { showResetConfirmDialog = true },
+                border = BorderStroke(1.2.dp, colors.accent),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(footerShape)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                colors.surface,
-                                colors.accentDeep.copy(alpha = 0.25f),
-                            )
-                        )
-                    )
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(colors.border, colors.accent.copy(alpha = 0.75f))
-                        ),
-                        shape = footerShape,
-                    )
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .height(50.dp)
+                    .testTag("settings_reset_button"),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .border(1.2.dp, colors.accent, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Info,
-                        contentDescription = null,
-                        tint = colors.accentBright,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
                 Text(
-                    text = stringResource(R.string.settings_footer),
-                    color = colors.textSecondary,
-                    fontSize = 13.5.sp,
-                    lineHeight = 19.sp,
+                    text = "RESTABLECER TODOS LOS AJUSTES",
+                    color = colors.accentBright,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    letterSpacing = 0.6.sp,
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(28.dp))
         }
     }
 
-    // Dialog: Tema
-    if (showThemeDialog) {
-        OptionPickerDialog(
-            title = "Tema",
-            options = AppThemeOption.entries.map { it.label to (it == settings.theme) },
-            onSelect = { idx ->
-                onSelectTheme(AppThemeOption.entries[idx])
-                showThemeDialog = false
-            },
-            onDismiss = { showThemeDialog = false },
-        )
-    }
-
-    // Dialog: Color de acento
-    if (showAccentDialog) {
-        OptionPickerDialog(
-            title = "Color de acento",
-            options = AccentColorOption.entries.map { it.label to (it == settings.accent) },
-            onSelect = { idx ->
-                onSelectAccent(AccentColorOption.entries[idx])
-                showAccentDialog = false
-            },
-            onDismiss = { showAccentDialog = false },
-        )
-    }
-
-    // Dialog: Fundido cruzado
     if (showCrossfadeDialog) {
         val choices = listOf(0, 2, 4, 6, 8, 10)
         OptionPickerDialog(
@@ -372,12 +428,12 @@ fun SettingsScreen(
         )
     }
 
-    // Dialog: Temporizador de apagado
     if (showSleepDialog) {
         OptionPickerDialog(
             title = "Temporizador de apagado",
             options = SleepTimerOption.entries.map { opt ->
-                val isSelected = if (opt.minutes == 0) sleepRemainingSec == 0 else opt.minutes == settings.sleepTimerMinutes && sleepRemainingSec > 0
+                val isSelected = if (opt.minutes == 0) sleepRemainingSec == 0
+                else opt.minutes == settings.sleepTimerMinutes && sleepRemainingSec > 0
                 opt.label to isSelected
             },
             onSelect = { idx ->
@@ -388,7 +444,6 @@ fun SettingsScreen(
         )
     }
 
-    // Dialog: Ordenar biblioteca por
     if (showSortDialog) {
         OptionPickerDialog(
             title = "Ordenar biblioteca por",
@@ -400,6 +455,52 @@ fun SettingsScreen(
             onDismiss = { showSortDialog = false },
         )
     }
+
+    if (showResetConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirmDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = {
+                Text("¿Restablecer ajustes?", color = colors.textPrimary, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(
+                    "Se restaurarán el ecualizador, los efectos de sonido y las preferencias de audio a sus valores iniciales.",
+                    color = colors.textSecondary,
+                    fontSize = 14.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onResetAllSettings()
+                        showResetConfirmDialog = false
+                    },
+                ) {
+                    Text("RESTABLECER", color = colors.accent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirmDialog = false }) {
+                    Text("Cancelar", color = colors.textSecondary)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SettingsSectionLabel(title: String) {
+    val colors = LocalRetumberoColors.current
+    Text(
+        text = title,
+        color = colors.accentBright,
+        fontFamily = JetBrainsMonoFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 12.sp,
+        letterSpacing = 1.2.sp,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+    )
 }
 
 @Composable
@@ -418,15 +519,10 @@ private fun SettingsSelectorRow(
             .fillMaxWidth()
             .testTag(testTag)
             .clickable(onClick = onClick)
-            .padding(vertical = 14.dp, horizontal = 4.dp),
+            .padding(vertical = 13.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(22.dp),
-        )
+        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
         Spacer(modifier = Modifier.width(14.dp))
         Text(
             text = title,
@@ -441,13 +537,6 @@ private fun SettingsSelectorRow(
             fontSize = 14.sp,
             fontWeight = if (valueAccent) FontWeight.SemiBold else FontWeight.Normal,
         )
-        Spacer(modifier = Modifier.width(4.dp))
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = colors.textMuted,
-            modifier = Modifier.size(20.dp),
-        )
     }
 }
 
@@ -456,6 +545,7 @@ private fun SettingsSwitchRow(
     icon: ImageVector,
     iconTint: Color,
     title: String,
+    subtitle: String?,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     testTag: String,
@@ -465,23 +555,29 @@ private fun SettingsSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 8.dp, horizontal = 4.dp),
+            .padding(vertical = 10.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(22.dp),
-        )
+        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
         Spacer(modifier = Modifier.width(14.dp))
-        Text(
-            text = title,
-            color = colors.textPrimary,
-            fontSize = 15.5.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
@@ -516,9 +612,7 @@ private fun OptionPickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surfaceElevated,
-        title = {
-            Text(title, color = colors.textPrimary, fontWeight = FontWeight.Bold)
-        },
+        title = { Text(title, color = colors.textPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 options.forEachIndexed { idx, (label, selected) ->

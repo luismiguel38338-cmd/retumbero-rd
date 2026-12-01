@@ -16,6 +16,10 @@ data class Track(
     val filePath: String? = null,
     val dateAdded: Long = 0L,
     val sizeBytes: Long = 0L,
+    val genre: String = "",
+    val year: String = "",
+    val folderName: String = "Música",
+    val folderPath: String = "Music",
 )
 
 data class Album(

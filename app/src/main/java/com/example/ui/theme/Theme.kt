@@ -7,8 +7,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import com.example.model.AccentColorOption
-import com.example.model.AppThemeOption
 
 @Immutable
 data class RetumberoColors(
@@ -30,33 +28,22 @@ val LocalRetumberoColors = staticCompositionLocalOf { RetumberoColors() }
 
 @Composable
 fun RetumberoTheme(
-    themeOption: AppThemeOption = AppThemeOption.DARK,
-    accentOption: AccentColorOption = AccentColorOption.ORANGE,
     content: @Composable () -> Unit,
 ) {
-    val customColors = RetumberoColors(
-        background = themeOption.backgroundHex,
-        surface = themeOption.surfaceHex,
-        surfaceElevated = themeOption.surfaceElevatedHex,
-        border = SubtleBorder,
-        accent = accentOption.primary,
-        accentBright = accentOption.bright,
-        accentDeep = accentOption.deep,
-        ledGlow = accentOption.bright,
-    )
+    val customColors = RetumberoColors()
 
     val colorScheme = darkColorScheme(
-        primary = accentOption.primary,
+        primary = RetumberoOrange,
         onPrimary = Color.White,
-        primaryContainer = accentOption.deep,
+        primaryContainer = RetumberoOrangeDeep,
         onPrimaryContainer = Color.White,
-        secondary = accentOption.bright,
+        secondary = RetumberoOrangeBright,
         onSecondary = Color.Black,
-        background = themeOption.backgroundHex,
+        background = ObsidianBg,
         onBackground = TextPrimary,
-        surface = themeOption.surfaceHex,
+        surface = CharcoalSurface,
         onSurface = TextPrimary,
-        surfaceVariant = themeOption.surfaceElevatedHex,
+        surfaceVariant = ElevatedCard,
         onSurfaceVariant = TextSecondary,
         outline = SubtleBorder,
         error = Color(0xFFFF453A),

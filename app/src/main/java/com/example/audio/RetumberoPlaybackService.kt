@@ -2,31 +2,57 @@ package com.example.audio
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.session.CommandButton
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.example.MainActivity
+import com.example.R
 import com.example.RetumberoApp
+import com.example.model.SortOption
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+/**
+ * MediaLibraryService supporting Android background playback, lock-screen controls,
+ * and Android Auto browsable media tree + custom EQ/Retumbe quick buttons.
+ */
 @OptIn(UnstableApi::class)
-class RetumberoPlaybackService : MediaSessionService() {
+class RetumberoPlaybackService : MediaLibraryService() {
 
-    private var mediaSession: MediaSession? = null
+    private var mediaLibrarySession: MediaLibrarySession? = null
     private var exoPlayer: ExoPlayer? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    companion object {
+        private const val ROOT_ID = "retumbero_root"
+        private const val NODE_ALL = "retumbero_all_songs"
+        private const val NODE_RECENT = "retumbero_recent"
+        private const val CMD_TOGGLE_RETUMBE = "com.lmproduce.retumberord.CMD_RETUMBE"
+        private const val CMD_TOGGLE_EQ = "com.lmproduce.retumberord.CMD_EQ"
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -66,13 +92,10 @@ class RetumberoPlaybackService : MediaSessionService() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (!isPlaying) {
-                    audioProcessor.clearSpectrum()
-                }
+                if (!isPlaying) audioProcessor.clearSpectrum()
             }
         })
 
-        // Attach immediately if already assigned
         if (player.audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
             app.container.audioSessionIdFlow.value = player.audioSessionId
             effectsManager.attachToSession(player.audioSessionId)
@@ -94,17 +117,184 @@ class RetumberoPlaybackService : MediaSessionService() {
                 player.pauseAtEndOfMediaItems = !gapless
             }
         }
-        mediaSession = MediaSession.Builder(this, player)
+
+        val customButtons = listOf(
+            CommandButton.Builder(CommandButton.ICON_RADIO)
+                .setDisplayName("Retumbe")
+                .setSessionCommand(SessionCommand(CMD_TOGGLE_RETUMBE, Bundle.EMPTY))
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setDisplayName("Ecualizador")
+                .setCustomIconResId(R.drawable.ic_launcher_foreground)
+                .setSessionCommand(SessionCommand(CMD_TOGGLE_EQ, Bundle.EMPTY))
+                .build(),
+        )
+
+        val callback = object : MediaLibrarySession.Callback {
+            override fun onConnect(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo,
+            ): MediaSession.ConnectionResult {
+                val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+                    .buildUpon()
+                    .add(SessionCommand(CMD_TOGGLE_RETUMBE, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_TOGGLE_EQ, Bundle.EMPTY))
+                    .build()
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailableSessionCommands(sessionCommands)
+                    .build()
+            }
+
+            override fun onCustomCommand(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo,
+                customCommand: SessionCommand,
+                args: Bundle,
+            ): ListenableFuture<SessionResult> {
+                serviceScope.launch {
+                    val eq = app.container.preferencesRepository.equalizerStateFlow.first()
+                    val fx = app.container.preferencesRepository.soundEffectsFlow.first()
+                    val settings = app.container.preferencesRepository.settingsFlow.first()
+                    when (customCommand.customAction) {
+                        CMD_TOGGLE_RETUMBE -> {
+                            val updatedFx = fx.copy(retumbeMode = !fx.retumbeMode)
+                            app.container.preferencesRepository.saveSoundEffects(updatedFx)
+                            effectsManager.applyStates(eq, updatedFx, settings)
+                        }
+                        CMD_TOGGLE_EQ -> {
+                            val updatedEq = eq.copy(enabled = !eq.enabled)
+                            app.container.preferencesRepository.saveEqualizer(updatedEq)
+                            effectsManager.applyStates(updatedEq, fx, settings)
+                        }
+                    }
+                }
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+
+            override fun onGetLibraryRoot(
+                session: MediaLibrarySession,
+                browser: MediaSession.ControllerInfo,
+                params: LibraryParams?,
+            ): ListenableFuture<LibraryResult<MediaItem>> {
+                val rootItem = MediaItem.Builder()
+                    .setMediaId(ROOT_ID)
+                    .setMediaMetadata(
+                        MediaMetadata.Builder()
+                            .setTitle("RETUMBERO RD")
+                            .setIsBrowsable(true)
+                            .setIsPlayable(false)
+                            .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+                            .build()
+                    )
+                    .build()
+                return Futures.immediateFuture(LibraryResult.ofItem(rootItem, params))
+            }
+
+            override fun onGetChildren(
+                session: MediaLibrarySession,
+                browser: MediaSession.ControllerInfo,
+                parentId: String,
+                page: Int,
+                pageSize: Int,
+                params: LibraryParams?,
+            ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+                val future = SettableFuture.create<LibraryResult<ImmutableList<MediaItem>>>()
+                serviceScope.launch(Dispatchers.IO) {
+                    val result = when (parentId) {
+                        ROOT_ID -> listOf(
+                            browsableNode(NODE_ALL, "Canciones en tu teléfono"),
+                            browsableNode(NODE_RECENT, "Lo último que sonó"),
+                        )
+                        NODE_ALL, NODE_RECENT -> {
+                            val raw = app.container.mediaStoreRepository.loadAllRawTracks(SortOption.TITLE)
+                            val ov = app.container.preferencesRepository.metadataOverridesFlow.first()
+                            val hidden = app.container.preferencesRepository.hiddenFoldersFlow.first()
+                            val tracks = app.container.mediaStoreRepository.applyOverridesAndFilter(raw, ov, hidden)
+                            val list = if (parentId == NODE_RECENT) tracks.sortedByDescending { it.dateAdded } else tracks
+                            list.take(50).map { tr ->
+                                MediaItem.Builder()
+                                    .setMediaId(tr.id.toString())
+                                    .setUri(tr.contentUri)
+                                    .setMediaMetadata(
+                                        MediaMetadata.Builder()
+                                            .setTitle(tr.title)
+                                            .setArtist(tr.artist)
+                                            .setAlbumTitle(tr.album)
+                                            .setIsBrowsable(false)
+                                            .setIsPlayable(true)
+                                            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+                                            .build()
+                                    )
+                                    .build()
+                            }
+                        }
+                        else -> emptyList()
+                    }
+                    future.set(LibraryResult.ofItemList(ImmutableList.copyOf(result), params))
+                }
+                return future
+            }
+
+            override fun onGetSearchResult(
+                session: MediaLibrarySession,
+                browser: MediaSession.ControllerInfo,
+                query: String,
+                page: Int,
+                pageSize: Int,
+                params: LibraryParams?,
+            ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+                val future = SettableFuture.create<LibraryResult<ImmutableList<MediaItem>>>()
+                serviceScope.launch(Dispatchers.IO) {
+                    val q = query.trim().lowercase()
+                    val raw = app.container.mediaStoreRepository.loadAllRawTracks(SortOption.TITLE)
+                    val tracks = raw.filter {
+                        it.title.lowercase().contains(q) || it.artist.lowercase().contains(q)
+                    }.take(25).map { tr ->
+                        MediaItem.Builder()
+                            .setMediaId(tr.id.toString())
+                            .setUri(tr.contentUri)
+                            .setMediaMetadata(
+                                MediaMetadata.Builder()
+                                    .setTitle(tr.title)
+                                    .setArtist(tr.artist)
+                                    .setIsBrowsable(false)
+                                    .setIsPlayable(true)
+                                    .build()
+                            )
+                            .build()
+                    }
+                    future.set(LibraryResult.ofItemList(ImmutableList.copyOf(tracks), params))
+                }
+                return future
+            }
+        }
+
+        mediaLibrarySession = MediaLibrarySession.Builder(this, player, callback)
             .setSessionActivity(pendingIntent)
+            .setMediaButtonPreferences(customButtons)
             .build()
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
-        return mediaSession
+    private fun browsableNode(id: String, title: String): MediaItem {
+        return MediaItem.Builder()
+            .setMediaId(id)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setIsBrowsable(true)
+                    .setIsPlayable(false)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS)
+                    .build()
+            )
+            .build()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
+        return mediaLibrarySession
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val player = mediaSession?.player
+        val player = mediaLibrarySession?.player
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0) {
             stopSelf()
         }
@@ -114,10 +304,10 @@ class RetumberoPlaybackService : MediaSessionService() {
         serviceScope.cancel()
         val app = application as? RetumberoApp
         app?.container?.audioEffectsManager?.releaseEffects()
-        mediaSession?.run {
+        mediaLibrarySession?.run {
             player.release()
             release()
-            mediaSession = null
+            mediaLibrarySession = null
         }
         exoPlayer = null
         super.onDestroy()

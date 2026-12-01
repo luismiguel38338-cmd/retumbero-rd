@@ -29,10 +29,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -42,6 +47,9 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,8 +66,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +100,8 @@ fun HomeScreen(
     sourceMode: StereoSourceMode,
     stereoFlash: String?,
     isScanning: Boolean,
+    hasAudioPermission: Boolean,
+    onRequestAudioPermission: () -> Unit,
     onVolumeChange: (Float) -> Unit,
     onBassClick: () -> Unit,
     onEqClick: () -> Unit,
@@ -105,7 +118,13 @@ fun HomeScreen(
     onOpenPartyMode: () -> Unit,
     onOpenSpeakerTest: () -> Unit,
     onOpenRingtoneMaker: () -> Unit,
+    onOpenSubwoofer: () -> Unit,
+    onOpenFolders: () -> Unit,
+    onOpenVideos: () -> Unit,
+    onOpenVoiceRecorder: () -> Unit,
+    onOpenToolsHub: () -> Unit,
     onRescanClick: () -> Unit,
+    onTutorialZoneBounds: (Int, Rect) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalRetumberoColors.current
@@ -152,29 +171,43 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
-                if (playbackState.sleepTimerRemainingSec > 0) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .clip(RoundedCornerShape(50))
-                            .background(colors.accent.copy(alpha = 0.18f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                Row(
+                    modifier = Modifier.align(Alignment.CenterStart),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(
+                        onClick = onOpenToolsHub,
+                        modifier = Modifier.testTag("home_tools_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Timer,
-                            contentDescription = "Temporizador activo",
+                            imageVector = Icons.Rounded.Apps,
+                            contentDescription = "Todas las herramientas",
                             tint = colors.accentBright,
-                            modifier = Modifier.size(14.dp),
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = formatSleepRemaining(playbackState.sleepTimerRemainingSec),
-                            color = colors.accentBright,
-                            fontFamily = JetBrainsMonoFamily,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+                    }
+                    if (playbackState.sleepTimerRemainingSec > 0) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(colors.accent.copy(alpha = 0.18f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Timer,
+                                contentDescription = "Temporizador activo",
+                                tint = colors.accentBright,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = formatSleepRemaining(playbackState.sleepTimerRemainingSec),
+                                color = colors.accentBright,
+                                fontFamily = JetBrainsMonoFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
 
@@ -187,7 +220,7 @@ fun HomeScreen(
                         color = colors.accent,
                         fontFamily = SpaceGroteskFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 24.sp,
+                        fontSize = 23.sp,
                         letterSpacing = 1.2.sp,
                     )
                     Text(
@@ -224,7 +257,7 @@ fun HomeScreen(
                 }
             }
 
-            // Car Stereo Control Panel
+            // Car Stereo Control Panel (Tutorial Step 2 highlight zone)
             CarStereoPanel(
                 currentTrack = playbackState.currentTrack,
                 positionMs = playbackState.positionMs,
@@ -244,7 +277,11 @@ fun HomeScreen(
                 onDisplayClick = {
                     if (playbackState.currentTrack != null) onOpenPlayer()
                 },
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .onGloballyPositioned { coords ->
+                        onTutorialZoneBounds(1, coords.boundsInRoot())
+                    },
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -362,19 +399,36 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Quick Tools Bar: Modo Fiesta, Bocinas, Crear tono, Modo Carro
+            // Quick Tools Bar (Tutorial Step 3 & Step 4 highlight zone)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        onTutorialZoneBounds(2, coords.boundsInRoot())
+                        onTutorialZoneBounds(3, coords.boundsInRoot())
+                    }
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 HomeQuickToolChip(
+                    icon = Icons.Rounded.Apps,
+                    label = "Herramientas (22)",
+                    onClick = onOpenToolsHub,
+                    highlighted = true,
+                    testTag = "home_chip_tools",
+                )
+                HomeQuickToolChip(
                     icon = Icons.Rounded.AutoAwesome,
                     label = "Modo Fiesta",
                     onClick = onOpenPartyMode,
                     testTag = "home_chip_party",
+                )
+                HomeQuickToolChip(
+                    icon = Icons.Rounded.BluetoothAudio,
+                    label = "Subwoofer",
+                    onClick = onOpenSubwoofer,
+                    testTag = "home_chip_subwoofer",
                 )
                 HomeQuickToolChip(
                     icon = Icons.Rounded.Speaker,
@@ -389,6 +443,24 @@ fun HomeScreen(
                     testTag = "home_chip_ringtone",
                 )
                 HomeQuickToolChip(
+                    icon = Icons.Rounded.Folder,
+                    label = "Carpetas",
+                    onClick = onOpenFolders,
+                    testTag = "home_chip_folders",
+                )
+                HomeQuickToolChip(
+                    icon = Icons.Rounded.VideoLibrary,
+                    label = "Videos",
+                    onClick = onOpenVideos,
+                    testTag = "home_chip_videos",
+                )
+                HomeQuickToolChip(
+                    icon = Icons.Rounded.Mic,
+                    label = "Grabadora",
+                    onClick = onOpenVoiceRecorder,
+                    testTag = "home_chip_recorder",
+                )
+                HomeQuickToolChip(
                     icon = Icons.Rounded.DirectionsCar,
                     label = "Modo Carro",
                     onClick = onOpenCarMode,
@@ -398,103 +470,123 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Section Title: Canciones en tu teléfono
-            Row(
+            // Section Title: Canciones en tu teléfono (Tutorial Step 1 highlight zone starts here)
+            Column(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                    .onGloballyPositioned { coords ->
+                        onTutorialZoneBounds(0, coords.boundsInRoot())
+                    },
             ) {
-                Text(
-                    text = stringResource(R.string.songs_on_phone),
-                    color = colors.textPrimary,
-                    fontFamily = SpaceGroteskFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "${tracks.size}",
-                        color = colors.textMuted,
-                        fontFamily = JetBrainsMonoFamily,
-                        fontSize = 12.sp,
-                    )
-                    IconButton(
-                        onClick = onRescanClick,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("home_rescan_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Actualizar canciones",
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-
-            if (tracks.isEmpty()) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .weight(1f)
                         .fillMaxWidth()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Rounded.MusicNote,
-                            contentDescription = null,
-                            tint = colors.accent.copy(alpha = 0.7f),
-                            modifier = Modifier.size(44.dp),
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.songs_on_phone),
+                        color = colors.textPrimary,
+                        fontFamily = SpaceGroteskFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = if (isScanning) {
-                                "Buscando música en tu teléfono…"
-                            } else {
-                                "No se encontraron canciones en MediaStore."
-                            },
-                            color = colors.textSecondary,
-                            fontSize = 14.sp,
+                            text = "${tracks.size}",
+                            color = colors.textMuted,
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 12.sp,
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = { audioFilePicker.launch(arrayOf("audio/*")) },
+                        IconButton(
+                            onClick = onRescanClick,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("home_rescan_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.FolderOpen,
-                                contentDescription = null,
-                                tint = colors.accent,
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Actualizar canciones",
+                                tint = colors.textSecondary,
                                 modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Abrir audio del teléfono / USB",
-                                color = colors.textPrimary,
                             )
                         }
                     }
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                ) {
-                    items(tracks, key = { it.id }) { track ->
-                        val isCurrent = playbackState.currentTrack?.id == track.id
-                        HomeTrackRow(
-                            track = track,
-                            isCurrent = isCurrent,
-                            onClick = { onTrackClick(track) },
-                        )
-                        HorizontalDivider(
-                            thickness = 0.6.dp,
-                            color = colors.border.copy(alpha = 0.45f),
-                        )
+
+                if (tracks.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Rounded.MusicNote,
+                                contentDescription = null,
+                                tint = colors.accent.copy(alpha = 0.7f),
+                                modifier = Modifier.size(44.dp),
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = when {
+                                    !hasAudioPermission -> "Necesitamos acceso al audio del teléfono para cargar tu música."
+                                    isScanning -> "Buscando música en tu teléfono…"
+                                    else -> "No se encontraron canciones en tu teléfono."
+                                },
+                                color = colors.textSecondary,
+                                fontSize = 14.sp,
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            if (!hasAudioPermission) {
+                                Button(
+                                    onClick = onRequestAudioPermission,
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+                                ) {
+                                    Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Permitir audio del teléfono", fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { audioFilePicker.launch(arrayOf("audio/*")) },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.FolderOpen,
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Abrir audio del teléfono / USB",
+                                        color = colors.textPrimary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        items(tracks, key = { it.id }) { track ->
+                            val isCurrent = playbackState.currentTrack?.id == track.id
+                            HomeTrackRow(
+                                track = track,
+                                isCurrent = isCurrent,
+                                onClick = { onTrackClick(track) },
+                            )
+                            HorizontalDivider(
+                                thickness = 0.6.dp,
+                                color = colors.border.copy(alpha = 0.45f),
+                            )
+                        }
                     }
                 }
             }
@@ -558,6 +650,7 @@ private fun HomeQuickToolChip(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     onClick: () -> Unit,
+    highlighted: Boolean = false,
     testTag: String,
 ) {
     val colors = LocalRetumberoColors.current
@@ -565,8 +658,12 @@ private fun HomeQuickToolChip(
     Row(
         modifier = Modifier
             .clip(shape)
-            .background(colors.surfaceElevated)
-            .border(1.dp, colors.accent.copy(alpha = 0.4f), shape)
+            .background(if (highlighted) colors.accent else colors.surfaceElevated)
+            .border(
+                1.dp,
+                if (highlighted) colors.accentBright else colors.accent.copy(alpha = 0.4f),
+                shape,
+            )
             .testTag(testTag)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -575,13 +672,13 @@ private fun HomeQuickToolChip(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = colors.accentBright,
+            tint = if (highlighted) Color.White else colors.accentBright,
             modifier = Modifier.size(15.dp),
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = label,
-            color = colors.textPrimary,
+            color = if (highlighted) Color.White else colors.textPrimary,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
         )

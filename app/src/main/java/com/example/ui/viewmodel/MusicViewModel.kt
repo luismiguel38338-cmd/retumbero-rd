@@ -1,26 +1,45 @@
 package com.example.ui.viewmodel
 
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.AppContainer
+import com.example.audio.FloatingMiniPlayerService
 import com.example.audio.PlaybackUiState
-import com.example.model.AccentColorOption
+import com.example.audio.ShakeDetectorManager
+import com.example.audio.SpeakerChannelMode
+import com.example.audio.ToneSaveAction
+import com.example.audio.ToneSaveResult
 import com.example.model.Album
 import com.example.model.AppSettings
-import com.example.model.AppThemeOption
 import com.example.model.Artist
+import com.example.model.AutoCoverResultItem
+import com.example.model.ConvertFormat
+import com.example.model.DuplicateGroup
 import com.example.model.EQ_MAX_DB
 import com.example.model.EQ_MIN_DB
 import com.example.model.EqPreset
 import com.example.model.EqualizerState
+import com.example.model.LocalVideo
+import com.example.model.MusicAlarmConfig
+import com.example.model.MusicFolder
+import com.example.model.PlaybackHistoryItem
+import com.example.model.ResumeProgressItem
 import com.example.model.ReverbType
 import com.example.model.SortOption
 import com.example.model.SoundEffectsState
 import com.example.model.StereoSourceMode
 import com.example.model.Track
+import com.example.model.TrackMetadataOverride
 import com.example.model.UserPlaylist
+import com.example.model.VoiceRecordingItem
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,11 +49,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.UUID
 
-class MusicViewModel(private val container: AppContainer) : ViewModel() {
+class MusicViewModel(val container: AppContainer) : ViewModel() {
 
     private val mediaStore = container.mediaStoreRepository
     private val prefs = container.preferencesRepository
@@ -42,20 +62,46 @@ class MusicViewModel(private val container: AppContainer) : ViewModel() {
     private val effectsManager = container.audioEffectsManager
     private val audioProcessor = container.audioProcessor
 
+    val tutorialSeen: StateFlow<Boolean?> = prefs.tutorialSeenFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private val _hasPermission = MutableStateFlow(false)
     val hasPermission: StateFlow<Boolean> = _hasPermission.asStateFlow()
 
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
-    private val _allTracks = MutableStateFlow<List<Track>>(emptyList())
-    val allTracks: StateFlow<List<Track>> = _allTracks.asStateFlow()
+    private val _rawTracks = MutableStateFlow<List<Track>>(emptyList())
 
-    private val _albums = MutableStateFlow<List<Album>>(emptyList())
-    val albums: StateFlow<List<Album>> = _albums.asStateFlow()
+    val metadataOverrides: StateFlow<Map<Long, TrackMetadataOverride>> = prefs.metadataOverridesFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    private val _artists = MutableStateFlow<List<Artist>>(emptyList())
-    val artists: StateFlow<List<Artist>> = _artists.asStateFlow()
+    val hiddenFolders: StateFlow<Set<String>> = prefs.hiddenFoldersFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val allTracks: StateFlow<List<Track>> = combine(
+        _rawTracks,
+        metadataOverrides,
+        hiddenFolders,
+    ) { raw, overrides, hidden ->
+        mediaStore.applyOverridesAndFilter(raw, overrides, hidden)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val folders: StateFlow<List<MusicFolder>> = combine(_rawTracks, hiddenFolders) { raw, hidden ->
+        mediaStore.buildFoldersList(raw, hidden)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val albums: StateFlow<List<Album>> = combine(allTracks) { arr ->
+        mediaStore.groupAlbums(arr[0])
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val artists: StateFlow<List<Artist>> = combine(allTracks) { arr ->
+        mediaStore.groupArtists(arr[0])
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val duplicateGroups: StateFlow<List<DuplicateGroup>> = combine(allTracks) { arr ->
+        mediaStore.findDuplicateGroups(arr[0])
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -84,43 +130,79 @@ class MusicViewModel(private val container: AppContainer) : ViewModel() {
     val playlists: StateFlow<List<UserPlaylist>> = prefs.playlistsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    val playbackHistory: StateFlow<List<PlaybackHistoryItem>> = prefs.playbackHistoryFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val resumeItems: StateFlow<List<ResumeProgressItem>> = combine(prefs.resumeProgressFlow) { arr ->
+        arr[0].values.sortedByDescending { it.updatedAtMs }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val alarmConfig: StateFlow<MusicAlarmConfig> = prefs.alarmConfigFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, MusicAlarmConfig())
+
+    val voiceRecordings: StateFlow<List<VoiceRecordingItem>> = prefs.voiceRecordingsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val replayGainCache: StateFlow<Map<Long, Float>> = prefs.replayGainCacheFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val lastBackupMs: StateFlow<Long> = prefs.lastBackupMsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
+
     val playbackState: StateFlow<PlaybackUiState> = playback.state
     val spectrumBars: StateFlow<FloatArray> = audioProcessor.spectrumFlow
+    val dangerousLevelAlert: StateFlow<Boolean> = audioProcessor.dangerousLevelFlow
+    val isAlarmRinging: StateFlow<Boolean> = container.musicAlarmScheduler.isRinging
+
+    val localVideos = MutableStateFlow<List<LocalVideo>>(emptyList())
+    val autoCoverResults = MutableStateFlow<List<AutoCoverResultItem>>(emptyList())
+    val isSearchingCovers = MutableStateFlow(false)
+    val coverSearchStatus = MutableStateFlow<String?>(null)
+    val isConverting = MutableStateFlow(false)
+    val convertStatus = MutableStateFlow<String?>(null)
+    val evenVolumeScanning = MutableStateFlow(false)
+    val evenVolumeProgress = MutableStateFlow(0f)
 
     val homeVisibleTracks: StateFlow<List<Track>> = combine(
-        _allTracks,
+        allTracks,
         _sourceMode,
         favoriteIds,
     ) { tracks, mode, favs ->
         when (mode) {
-            StereoSourceMode.PHONE_MP3 -> tracks
-            StereoSourceMode.PHONE_ALL -> tracks
+            StereoSourceMode.PHONE_MP3, StereoSourceMode.PHONE_ALL -> tracks
             StereoSourceMode.FAVORITES_MIX -> tracks.filter { it.id in favs }.ifEmpty { tracks }
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val filteredLibraryTracks: StateFlow<List<Track>> = combine(
-        _allTracks,
+        allTracks,
         _searchQuery,
     ) { tracks, query ->
         val q = query.trim().lowercase()
-        if (q.isEmpty()) {
-            tracks
-        } else {
-            tracks.filter {
-                it.title.lowercase().contains(q) ||
-                    it.artist.lowercase().contains(q) ||
-                    it.album.lowercase().contains(q)
-            }
+        if (q.isEmpty()) tracks
+        else tracks.filter {
+            it.title.lowercase().contains(q) ||
+                it.artist.lowercase().contains(q) ||
+                it.album.lowercase().contains(q)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private var flashJob: Job? = null
     private var preRetumbeFxSnapshot: SoundEffectsState? = null
     private var preRetumbeEqSnapshot: EqualizerState? = null
+    private var shakeManager: ShakeDetectorManager? = null
 
     init {
         playback.connect()
+
+        playback.onTrackStartedCallback = { track ->
+            viewModelScope.launch { prefs.recordPlaybackHistory(track) }
+            val gain = replayGainCache.value[track.id] ?: 1.0f
+            audioProcessor.setTrackReplayGainLinear(gain)
+        }
+        playback.onSaveResumeCallback = { track, posMs, durMs ->
+            viewModelScope.launch { prefs.saveResumePosition(track.id, posMs, durMs) }
+        }
 
         viewModelScope.launch {
             _eqState.value = prefs.equalizerStateFlow.first()
@@ -129,7 +211,16 @@ class MusicViewModel(private val container: AppContainer) : ViewModel() {
             syncDspAndPlayback()
         }
 
-        // Persist last playing track ID & fetch embedded lyrics when track changes
+        viewModelScope.launch {
+            allTracks.collect { list ->
+                if (list.isNotEmpty()) {
+                    playback.refreshTracksMetadata(list)
+                    val lastId = prefs.lastTrackIdFlow.first()
+                    playback.setQueueIfEmpty(list, lastId)
+                }
+            }
+        }
+
         viewModelScope.launch {
             var lastId: Long? = null
             playbackState.collect { st ->
@@ -138,63 +229,78 @@ class MusicViewModel(private val container: AppContainer) : ViewModel() {
                     lastId = track.id
                     prefs.saveLastTrackId(track.id)
                     _currentLyrics.value = mediaStore.extractLyrics(track)
+                    val gain = replayGainCache.value[track.id] ?: 1.0f
+                    audioProcessor.setTrackReplayGainLinear(gain)
                 }
+                shakeManager?.updateState(
+                    active = st.isPlaying && _settings.value.shakeToChangeEnabled,
+                    sensitivityValue = _settings.value.shakeSensitivity,
+                )
             }
         }
     }
 
+    fun attachShakeContext(context: Context) {
+        if (shakeManager != null) return
+        shakeManager = ShakeDetectorManager(
+            context = context.applicationContext,
+            onSingleShake = {
+                flashStereoMessage("AGITADO: SIGUIENTE")
+                playback.next()
+            },
+            onDoubleShake = {
+                flashStereoMessage("DOBLE AGITE: ANTERIOR")
+                playback.previous()
+            },
+        )
+        shakeManager?.updateState(
+            active = playbackState.value.isPlaying && _settings.value.shakeToChangeEnabled,
+            sensitivityValue = _settings.value.shakeSensitivity,
+        )
+    }
+
+    fun markTutorialSeen() {
+        viewModelScope.launch { prefs.setTutorialSeen(true) }
+    }
+
     fun onPermissionUpdated(granted: Boolean) {
         _hasPermission.value = granted
-        if (granted) {
-            rescanLibrary()
-        }
+        if (granted) rescanLibrary()
     }
 
     fun rescanLibrary() {
         viewModelScope.launch {
             _isScanning.value = true
             val sort = _settings.value.sortOption
-            val loaded = mediaStore.loadLocalTracks(sort)
-            _allTracks.value = loaded
-            _albums.value = mediaStore.groupAlbums(loaded)
-            _artists.value = mediaStore.groupArtists(loaded)
-            val lastTrackId = prefs.lastTrackIdFlow.first()
-            playback.setQueueIfEmpty(loaded, lastTrackId)
+            _rawTracks.value = mediaStore.loadAllRawTracks(sort)
             _isScanning.value = false
         }
     }
 
     fun openExternalAudioUri(uri: Uri) {
         viewModelScope.launch {
-            val track = mediaStore.loadTrackFromUri(uri)
-            if (track != null) {
+            mediaStore.loadTrackFromUri(uri)?.let { track ->
                 flashStereoMessage("USB / ARCHIVO: ${track.formatLabel}")
                 playback.playSingleExternalTrack(track)
             }
         }
     }
 
-    fun updateSearchQuery(query: String) {
-        _searchQuery.value = query
-    }
+    fun updateSearchQuery(query: String) { _searchQuery.value = query }
 
-    fun playTrack(track: Track, list: List<Track> = homeVisibleTracks.value) {
-        val targetList = list.ifEmpty { _allTracks.value }
+    fun playTrack(track: Track, list: List<Track> = homeVisibleTracks.value, startPositionMs: Long = 0L) {
+        val targetList = list.ifEmpty { allTracks.value }
         val index = targetList.indexOfFirst { it.id == track.id }.takeIf { it >= 0 } ?: 0
-        playback.playTrackList(targetList, index)
+        playback.playTrackList(targetList, index, startPositionMs)
     }
 
     fun playTracksFromStart(list: List<Track>) {
-        if (list.isNotEmpty()) {
-            playback.playTrackList(list, 0)
-        }
+        if (list.isNotEmpty()) playback.playTrackList(list, 0)
     }
 
-    fun playNextInQueue(track: Track) {
-        playback.playNextInQueue(track)
-    }
-
+    fun playNextInQueue(track: Track) = playback.playNextInQueue(track)
     fun togglePlayPause() = playback.togglePlayPause()
+    fun pauseIfPlaying() = playback.pauseIfPlaying()
     fun nextTrack() = playback.next()
     fun previousTrack() = playback.previous()
     fun seekTo(ms: Long) = playback.seekTo(ms)
@@ -203,15 +309,11 @@ class MusicViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setCarVolume(fraction: Float) {
         playback.setVolumeFraction(fraction)
-        val pct = (fraction.coerceIn(0f, 1f) * 100).toInt()
+        val pct = (fraction.coerceIn(0f, _settings.value.safeVolumeLimitPercent / 100f) * 100).toInt()
         flashStereoMessage("VOLUMEN: $pct%")
     }
 
-    fun syncSystemVolume() {
-        playback.syncVolumeFromSystem()
-    }
-
-    // --- Car Stereo Hardware Buttons ---
+    fun syncSystemVolume() = playback.syncVolumeFromSystem()
 
     fun toggleBassFromStereo() {
         val current = _fxState.value
@@ -223,8 +325,7 @@ class MusicViewModel(private val container: AppContainer) : ViewModel() {
 
     fun cycleEqPresetFromStereo() {
         val presets = EqPreset.entries
-        val currentIdx = presets.indexOf(_eqState.value.preset)
-        val nextPreset = presets[(currentIdx + 1) % presets.size]
+        val nextPreset = presets[(presets.indexOf(_eqState.value.preset) + 1) % presets.size]
         selectEqPreset(nextPreset)
         flashStereoMessage("EQ: ${nextPreset.label.uppercase()}")
     }
@@ -245,22 +346,17 @@ class MusicViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    // --- Equalizer Controls ---
+    // --- Equalizer ---
 
-    fun toggleEqualizerEnabled() {
-        val current = _eqState.value
-        val nextEnabled = if (_settings.value.eqAlwaysActive) true else !current.enabled
-        updateEqualizer(current.copy(enabled = nextEnabled))
-    }
+    fun toggleEqualizerEnabled() = setEqualizerEnabled(!_eqState.value.enabled)
 
     fun setEqualizerEnabled(enabled: Boolean) {
         updateEqualizer(_eqState.value.copy(enabled = enabled))
     }
 
     fun selectEqPreset(preset: EqPreset) {
-        val current = _eqState.value
         updateEqualizer(
-            current.copy(
+            _eqState.value.copy(
                 enabled = true,
                 preset = preset,
                 bandGainsDb = preset.gainsDb.toList(),
@@ -271,16 +367,10 @@ class MusicViewModel(private val container: AppContainer) : ViewModel() {
     fun updateEqBand(index: Int, gainDb: Float) {
         val current = _eqState.value
         val clamped = gainDb.coerceIn(EQ_MIN_DB, EQ_MAX_DB)
-        val updatedBands = current.bandGainsDb.toMutableList()
-        if (index in updatedBands.indices) {
-            updatedBands[index] = clamped
-            updateEqualizer(
-                current.copy(
-                    enabled = true,
-                    preset = EqPreset.CUSTOM,
-                    bandGainsDb = updatedBands,
-                )
-            )
+        val updated = current.bandGainsDb.toMutableList()
+        if (index in updated.indices) {
+            updated[index] = clamped
+            updateEqualizer(current.copy(enabled = true, preset = EqPreset.CUSTOM, bandGainsDb = updated))
         }
     }
 
@@ -296,7 +386,7 @@ class MusicViewModel(private val container: AppContainer) : ViewModel() {
         updateEffects(_fxState.value.copy(surroundEnabled = clamped > 0, surroundPercent = clamped))
     }
 
-    // --- Sound Effects Controls ---
+    // --- Effects & Subwoofer ---
 
     fun toggleRetumbeMode() {
         val fx = _fxState.value
@@ -304,326 +394,237 @@ class MusicViewModel(private val container: AppContainer) : ViewModel() {
         if (!fx.retumbeMode) {
             preRetumbeFxSnapshot = fx
             preRetumbeEqSnapshot = eq
-            updateEffects(
-                fx.copy(
-                    retumbeMode = true,
-                    bassBoostEnabled = true,
-                    bassBoostPercent = 95,
-                    volumeAmpEnabled = true,
-                    volumeAmpPercent = 85,
-                )
-            )
-            updateEqualizer(
-                eq.copy(
-                    enabled = true,
-                    preset = EqPreset.HEAVY_BASS,
-                    bandGainsDb = EqPreset.HEAVY_BASS.gainsDb,
-                    bassBoostPercent = 95,
-                )
-            )
+            updateEffects(fx.copy(retumbeMode = true, bassBoostEnabled = true, bassBoostPercent = 95, volumeAmpEnabled = true, volumeAmpPercent = 85))
+            updateEqualizer(eq.copy(enabled = true, preset = EqPreset.HEAVY_BASS, bandGainsDb = EqPreset.HEAVY_BASS.gainsDb, bassBoostPercent = 95))
             flashStereoMessage("MODO RETUMBE: ACTIVADO")
         } else {
-            val restoredFx = (preRetumbeFxSnapshot ?: fx).copy(retumbeMode = false)
-            val restoredEq = preRetumbeEqSnapshot ?: eq
-            updateEffects(restoredFx)
-            updateEqualizer(restoredEq)
+            updateEffects((preRetumbeFxSnapshot ?: fx).copy(retumbeMode = false))
+            updateEqualizer(preRetumbeEqSnapshot ?: eq)
             flashStereoMessage("MODO RETUMBE: APAGADO")
         }
     }
 
-    fun toggleBassEffect() {
-        val fx = _fxState.value
-        updateEffects(fx.copy(bassBoostEnabled = !fx.bassBoostEnabled))
-    }
-
+    fun toggleBassEffect() = updateEffects(_fxState.value.copy(bassBoostEnabled = !_fxState.value.bassBoostEnabled))
     fun setBassEffectPercent(percent: Int) {
         val p = percent.coerceIn(0, 100)
         updateEffects(_fxState.value.copy(bassBoostEnabled = p > 0, bassBoostPercent = p))
         updateEqualizer(_eqState.value.copy(bassBoostPercent = p))
     }
-
-    fun toggleSurroundEffect() {
-        val fx = _fxState.value
-        updateEffects(fx.copy(surroundEnabled = !fx.surroundEnabled))
-    }
-
+    fun toggleSurroundEffect() = updateEffects(_fxState.value.copy(surroundEnabled = !_fxState.value.surroundEnabled))
     fun setSurroundPercent(percent: Int) {
         val p = percent.coerceIn(0, 100)
         updateEffects(_fxState.value.copy(surroundEnabled = p > 0, surroundPercent = p))
         updateEqualizer(_eqState.value.copy(virtualizerPercent = p))
     }
-
-    fun toggleReverbEffect() {
-        val fx = _fxState.value
-        updateEffects(fx.copy(reverbEnabled = !fx.reverbEnabled))
-    }
-
+    fun toggleReverbEffect() = updateEffects(_fxState.value.copy(reverbEnabled = !_fxState.value.reverbEnabled))
     fun setReverbPercent(percent: Int) {
         val p = percent.coerceIn(0, 100)
         updateEffects(_fxState.value.copy(reverbEnabled = p > 0, reverbPercent = p))
     }
-
-    fun setReverbType(type: ReverbType) {
-        updateEffects(_fxState.value.copy(reverbEnabled = true, reverbType = type))
-    }
-
-    fun toggleVolumeAmp() {
-        val fx = _fxState.value
-        updateEffects(fx.copy(volumeAmpEnabled = !fx.volumeAmpEnabled))
-    }
-
+    fun setReverbType(type: ReverbType) = updateEffects(_fxState.value.copy(reverbEnabled = true, reverbType = type))
+    fun toggleVolumeAmp() = updateEffects(_fxState.value.copy(volumeAmpEnabled = !_fxState.value.volumeAmpEnabled))
     fun setVolumeAmpPercent(percent: Int) {
         val p = percent.coerceIn(0, 100)
         updateEffects(_fxState.value.copy(volumeAmpEnabled = p > 0, volumeAmpPercent = p))
     }
-
-    fun toggleNightCompressor() {
-        val fx = _fxState.value
-        updateEffects(fx.copy(nightCompressorEnabled = !fx.nightCompressorEnabled))
-    }
-
+    fun toggleNightCompressor() = updateEffects(_fxState.value.copy(nightCompressorEnabled = !_fxState.value.nightCompressorEnabled))
     fun setBalance(balance: Float) {
         val snapped = if (kotlin.math.abs(balance) < 0.05f) 0f else balance.coerceIn(-1f, 1f)
         updateEffects(_fxState.value.copy(balance = snapped))
     }
+    fun applySubwooferAndOutput(enabled: Boolean, levelPercent: Int) {
+        updateEffects(_fxState.value.copy(subwooferMode = enabled, subwooferLevelPercent = levelPercent.coerceIn(0, 100)))
+    }
 
     // --- Favorites & Playlists ---
 
-    fun toggleFavorite(trackId: Long) {
-        viewModelScope.launch {
-            prefs.toggleFavorite(trackId)
-        }
-    }
+    fun toggleFavorite(trackId: Long) { viewModelScope.launch { prefs.toggleFavorite(trackId) } }
 
     fun createPlaylist(name: String, initialTrackId: Long? = null) {
         val clean = name.trim()
         if (clean.isEmpty()) return
         viewModelScope.launch {
             val current = playlists.value.toMutableList()
-            current.add(
-                UserPlaylist(
-                    id = UUID.randomUUID().toString(),
-                    name = clean,
-                    trackIds = if (initialTrackId != null) listOf(initialTrackId) else emptyList(),
-                )
-            )
+            current.add(UserPlaylist(UUID.randomUUID().toString(), clean, if (initialTrackId != null) listOf(initialTrackId) else emptyList()))
             prefs.savePlaylists(current)
         }
     }
 
     fun addTrackToPlaylist(playlistId: String, trackId: Long) {
         viewModelScope.launch {
-            val updated = playlists.value.map { pl ->
-                if (pl.id == playlistId && trackId !in pl.trackIds) {
-                    pl.copy(trackIds = pl.trackIds + trackId)
-                } else {
-                    pl
-                }
-            }
-            prefs.savePlaylists(updated)
+            prefs.savePlaylists(playlists.value.map { pl ->
+                if (pl.id == playlistId && trackId !in pl.trackIds) pl.copy(trackIds = pl.trackIds + trackId) else pl
+            })
         }
     }
 
     fun removeTrackFromPlaylist(playlistId: String, trackId: Long) {
         viewModelScope.launch {
-            val updated = playlists.value.map { pl ->
-                if (pl.id == playlistId) {
-                    pl.copy(trackIds = pl.trackIds - trackId)
-                } else {
-                    pl
-                }
-            }
-            prefs.savePlaylists(updated)
+            prefs.savePlaylists(playlists.value.map { pl ->
+                if (pl.id == playlistId) pl.copy(trackIds = pl.trackIds - trackId) else pl
+            })
         }
     }
 
     fun deletePlaylist(playlistId: String) {
-        viewModelScope.launch {
-            prefs.savePlaylists(playlists.value.filterNot { it.id == playlistId })
-        }
+        viewModelScope.launch { prefs.savePlaylists(playlists.value.filterNot { it.id == playlistId }) }
     }
 
     // --- Settings ---
 
-    fun setThemeOption(theme: AppThemeOption) = updateSettings(_settings.value.copy(theme = theme))
-    fun setAccentOption(accent: AccentColorOption) = updateSettings(_settings.value.copy(accent = accent))
-
-    fun setEqAlwaysActive(alwaysActive: Boolean) {
-        updateSettings(_settings.value.copy(eqAlwaysActive = alwaysActive))
-        if (alwaysActive && !_eqState.value.enabled) {
-            updateEqualizer(_eqState.value.copy(enabled = true))
-        }
+    fun setSpeakerProtection(enabled: Boolean) = updateSettings(_settings.value.copy(speakerProtection = enabled))
+    fun setDangerousLevelWarning(enabled: Boolean) = updateSettings(_settings.value.copy(dangerousLevelWarning = enabled))
+    fun setSmoothEqTransitions(enabled: Boolean) = updateSettings(_settings.value.copy(smoothEqTransitions = enabled))
+    fun setSafeVolumeLimitPercent(percent: Int) {
+        val clamped = percent.coerceIn(50, 100)
+        updateSettings(_settings.value.copy(safeVolumeLimitPercent = clamped))
+        val curr = playbackState.value.volumeFraction
+        if (curr > clamped / 100f) playback.setVolumeFraction(clamped / 100f)
     }
-
-    fun setGaplessPlayback(gapless: Boolean) {
-        updateSettings(_settings.value.copy(gaplessPlayback = gapless))
-    }
-
-    fun setCrossfadeSeconds(seconds: Int) {
-        updateSettings(_settings.value.copy(crossfadeSeconds = seconds.coerceIn(0, 12)))
-    }
-
+    fun setGaplessPlayback(gapless: Boolean) = updateSettings(_settings.value.copy(gaplessPlayback = gapless))
+    fun setCrossfadeSeconds(seconds: Int) = updateSettings(_settings.value.copy(crossfadeSeconds = seconds.coerceIn(0, 12)))
     fun setSleepTimer(minutes: Int) {
         updateSettings(_settings.value.copy(sleepTimerMinutes = minutes))
         playback.startSleepTimer(minutes)
     }
-
+    fun setKeepScreenOn(enabled: Boolean) = updateSettings(_settings.value.copy(keepScreenOn = enabled))
     fun setShowLyrics(show: Boolean) = updateSettings(_settings.value.copy(showLyrics = show))
     fun setHighAudioQuality(high: Boolean) = updateSettings(_settings.value.copy(highAudioQuality = high))
-
     fun setSortOption(sort: SortOption) {
         updateSettings(_settings.value.copy(sortOption = sort))
-        if (_hasPermission.value) {
-            rescanLibrary()
+        if (_hasPermission.value) rescanLibrary()
+    }
+    fun setPlaybackNotifications(enabled: Boolean) = updateSettings(_settings.value.copy(playbackNotifications = enabled))
+    fun setEvenVolumeEnabled(enabled: Boolean) = updateSettings(_settings.value.copy(evenVolumeEnabled = enabled))
+    fun setShakeToChangeEnabled(enabled: Boolean) = updateSettings(_settings.value.copy(shakeToChangeEnabled = enabled))
+    fun setShakeSensitivity(sens: Float) = updateSettings(_settings.value.copy(shakeSensitivity = sens.coerceIn(0.2f, 1.0f)))
+    fun setSpeedAndPitch(speed: Float, semitones: Int) {
+        val sp = speed.coerceIn(0.5f, 2.0f)
+        val semi = semitones.coerceIn(-6, 6)
+        updateSettings(_settings.value.copy(playbackSpeed = sp, playbackPitchSemitones = semi))
+        playback.setSpeedAndPitch(sp, semi)
+    }
+    fun setFloatingPlayerEnabled(context: Context, enabled: Boolean) {
+        val canDraw = Settings.canDrawOverlays(context)
+        val finalEnabled = enabled && canDraw
+        updateSettings(_settings.value.copy(floatingPlayerEnabled = finalEnabled))
+        val svcIntent = Intent(context, FloatingMiniPlayerService::class.java)
+        if (finalEnabled) {
+            runCatching { context.startService(svcIntent) }
+        } else {
+            runCatching { context.stopService(svcIntent) }
+        }
+    }
+    fun resetAllSettings() {
+        viewModelScope.launch {
+            prefs.resetAllSettings()
+            _eqState.value = EqualizerState()
+            _fxState.value = SoundEffectsState()
+            _settings.value = AppSettings()
+            playback.startSleepTimer(0)
+            syncDspAndPlayback()
         }
     }
 
-    fun setPlaybackNotifications(enabled: Boolean) {
-        updateSettings(_settings.value.copy(playbackNotifications = enabled))
-    }
-
-    private fun updateEqualizer(next: EqualizerState) {
-        _eqState.value = next
-        syncDspAndPlayback()
-        viewModelScope.launch { prefs.saveEqualizer(next) }
-    }
-
-    private fun updateEffects(next: SoundEffectsState) {
-        _fxState.value = next
-        syncDspAndPlayback()
-        viewModelScope.launch { prefs.saveSoundEffects(next) }
-    }
-
-    private fun updateSettings(next: AppSettings) {
-        _settings.value = next
-        syncDspAndPlayback()
-        viewModelScope.launch { prefs.saveSettings(next) }
-    }
+    // --- Party, Speaker Test, Ringtone ---
 
     val audioSessionIdFlow: StateFlow<Int> = container.audioSessionIdFlow.asStateFlow()
     val partyVisualizerFrame: StateFlow<com.example.audio.PartyVisualizerFrame> = container.visualizerMonitor.frame
     val speakerTestPlaying: StateFlow<Boolean> = container.speakerTestEngine.isPlaying
     val speakerTestDb: StateFlow<Float> = container.speakerTestEngine.outputLevelDb
     val ringtonePreviewPlaying: StateFlow<Boolean> = container.ringtoneMakerEngine.isPreviewPlaying
+    val partyBassLights = MutableStateFlow(true)
+    val partySensitivity = MutableStateFlow(0.85f)
+    val speakerFreqHz = MutableStateFlow(40f)
+    val speakerChannelMode = MutableStateFlow(SpeakerChannelMode.BOTH)
 
-    private val _partyBassLights = MutableStateFlow(true)
-    val partyBassLights: StateFlow<Boolean> = _partyBassLights.asStateFlow()
-
-    private val _partySensitivity = MutableStateFlow(0.85f)
-    val partySensitivity: StateFlow<Float> = _partySensitivity.asStateFlow()
-
-    private val _speakerFreqHz = MutableStateFlow(40f)
-    val speakerFreqHz: StateFlow<Float> = _speakerFreqHz.asStateFlow()
-
-    private val _speakerChannelMode = MutableStateFlow(com.example.audio.SpeakerChannelMode.BOTH)
-    val speakerChannelMode: StateFlow<com.example.audio.SpeakerChannelMode> = _speakerChannelMode.asStateFlow()
-
-    // --- Party Mode (Modo Fiesta) ---
-
-    fun startPartyVisualizer() {
-        container.visualizerMonitor.start(container.audioSessionIdFlow.value)
-    }
-
-    fun stopPartyVisualizer() {
-        container.visualizerMonitor.stop()
-    }
-
-    fun setPartyBassLights(enabled: Boolean) {
-        _partyBassLights.value = enabled
-    }
-
-    fun setPartySensitivity(value: Float) {
-        _partySensitivity.value = value.coerceIn(0.1f, 1.5f)
-    }
-
-    // --- Speaker Test (Prueba de Bocinas) ---
+    fun startPartyVisualizer() = container.visualizerMonitor.start(container.audioSessionIdFlow.value)
+    fun stopPartyVisualizer() = container.visualizerMonitor.stop()
+    fun setPartyBassLights(enabled: Boolean) { partyBassLights.value = enabled }
+    fun setPartySensitivity(value: Float) { partySensitivity.value = value.coerceIn(0.1f, 1.5f) }
 
     fun setSpeakerFrequency(freqHz: Float) {
         val clamped = freqHz.coerceIn(20f, 1000f)
-        _speakerFreqHz.value = clamped
+        speakerFreqHz.value = clamped
         container.speakerTestEngine.setFrequency(clamped)
     }
-
     fun selectQuickSpeakerFrequency(freqHz: Float) {
         val clamped = freqHz.coerceIn(20f, 1000f)
-        _speakerFreqHz.value = clamped
+        speakerFreqHz.value = clamped
         playback.pauseIfPlaying()
-        container.speakerTestEngine.start(clamped, _speakerChannelMode.value)
+        container.speakerTestEngine.start(clamped, speakerChannelMode.value)
     }
-
-    fun toggleSpeakerChannel(mode: com.example.audio.SpeakerChannelMode) {
-        val next = if (_speakerChannelMode.value == mode) {
-            com.example.audio.SpeakerChannelMode.BOTH
-        } else {
-            mode
-        }
-        _speakerChannelMode.value = next
+    fun toggleSpeakerChannel(mode: SpeakerChannelMode) {
+        val next = if (speakerChannelMode.value == mode) SpeakerChannelMode.BOTH else mode
+        speakerChannelMode.value = next
         container.speakerTestEngine.setChannelMode(next)
         if (!speakerTestPlaying.value) {
             playback.pauseIfPlaying()
-            container.speakerTestEngine.start(_speakerFreqHz.value, next)
+            container.speakerTestEngine.start(speakerFreqHz.value, next)
         }
     }
-
     fun toggleSpeakerTest() {
-        if (speakerTestPlaying.value) {
-            container.speakerTestEngine.stop()
-        } else {
+        if (speakerTestPlaying.value) container.speakerTestEngine.stop()
+        else {
             playback.pauseIfPlaying()
-            container.speakerTestEngine.start(_speakerFreqHz.value, _speakerChannelMode.value)
+            container.speakerTestEngine.start(speakerFreqHz.value, speakerChannelMode.value)
         }
     }
+    fun stopSpeakerTest() = container.speakerTestEngine.stop()
 
-    fun stopSpeakerTest() {
-        container.speakerTestEngine.stop()
-    }
-
-    // --- Ringtone Maker (Crear Tono) ---
-
-    suspend fun extractWaveformForTrack(track: Track): List<Float> {
-        return container.ringtoneMakerEngine.extractWaveform(track.contentUri)
-    }
-
+    suspend fun extractWaveformForTrack(track: Track) = container.ringtoneMakerEngine.extractWaveform(track.contentUri)
     fun toggleRingtonePreview(track: Track, startMs: Long, endMs: Long) {
-        if (!ringtonePreviewPlaying.value) {
-            playback.pauseIfPlaying()
-        }
+        if (!ringtonePreviewPlaying.value) playback.pauseIfPlaying()
         container.ringtoneMakerEngine.togglePreview(track.contentUri, startMs, endMs)
     }
-
-    fun stopRingtonePreview() {
-        container.ringtoneMakerEngine.stopPreview()
-    }
-
-    suspend fun saveRingtone(
-        track: Track,
-        startMs: Long,
-        endMs: Long,
-        action: com.example.audio.ToneSaveAction,
-    ): com.example.audio.ToneSaveResult {
+    fun stopRingtonePreview() = container.ringtoneMakerEngine.stopPreview()
+    suspend fun saveRingtone(track: Track, startMs: Long, endMs: Long, action: ToneSaveAction): ToneSaveResult {
         container.ringtoneMakerEngine.stopPreview()
         return container.ringtoneMakerEngine.trimAndSaveTone(track, startMs, endMs, action)
     }
 
-    override fun onCleared() {
-        container.visualizerMonitor.stop()
-        container.speakerTestEngine.stop()
-        container.ringtoneMakerEngine.releasePreview()
-        super.onCleared()
+    internal fun updateEqualizer(next: EqualizerState) {
+        _eqState.value = next
+        syncDspAndPlayback()
+        viewModelScope.launch { prefs.saveEqualizer(next) }
     }
 
-    private fun syncDspAndPlayback() {
-        val s = _settings.value
-        effectsManager.applyStates(
-            equalizer = _eqState.value,
-            effects = _fxState.value,
-            alwaysActive = s.eqAlwaysActive,
-            highAudioQuality = s.highAudioQuality,
+    internal fun updateEffects(next: SoundEffectsState) {
+        _fxState.value = next
+        syncDspAndPlayback()
+        viewModelScope.launch { prefs.saveSoundEffects(next) }
+    }
+
+    internal fun updateSettings(next: AppSettings) {
+        _settings.value = next
+        syncDspAndPlayback()
+        viewModelScope.launch { prefs.saveSettings(next) }
+        shakeManager?.updateState(
+            active = playbackState.value.isPlaying && next.shakeToChangeEnabled,
+            sensitivityValue = next.shakeSensitivity,
         )
+    }
+
+    internal fun syncDspAndPlayback() {
+        val s = _settings.value
+        effectsManager.applyStates(_eqState.value, _fxState.value, s)
         playback.updatePlaybackSettings(
             crossfadeSec = s.crossfadeSeconds,
             gapless = s.gaplessPlayback,
+            safeVolumeLimitPercent = s.safeVolumeLimitPercent,
+            speed = s.playbackSpeed,
+            pitchSemitones = s.playbackPitchSemitones,
         )
+    }
+
+    override fun onCleared() {
+        shakeManager?.unregister()
+        container.visualizerMonitor.stop()
+        container.speakerTestEngine.stop()
+        container.ringtoneMakerEngine.releasePreview()
+        container.voiceRecorderEngine.release()
+        container.tvCastManager.stopDiscovery()
+        super.onCleared()
     }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {

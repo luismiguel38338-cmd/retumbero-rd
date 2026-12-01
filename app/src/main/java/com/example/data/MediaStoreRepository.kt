@@ -1,32 +1,40 @@
 package com.example.data
 
+import android.app.PendingIntent
 import android.content.ContentResolver
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import com.example.model.Album
 import com.example.model.Artist
+import com.example.model.DuplicateGroup
+import com.example.model.LocalVideo
+import com.example.model.MusicFolder
 import com.example.model.SortOption
 import com.example.model.Track
+import com.example.model.TrackMetadataOverride
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 
 class MediaStoreRepository(private val context: Context) {
 
     private val albumArtBaseUri = Uri.parse("content://media/external/audio/albumart")
 
-    suspend fun loadLocalTracks(sortOption: SortOption): List<Track> = withContext(Dispatchers.IO) {
+    suspend fun loadAllRawTracks(sortOption: SortOption): List<Track> = withContext(Dispatchers.IO) {
         val tracks = mutableListOf<Track>()
         val resolver = context.contentResolver
 
-        val projection = arrayOf(
+        val projectionList = mutableListOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
@@ -37,9 +45,19 @@ class MediaStoreRepository(private val context: Context) {
             MediaStore.Audio.Media.MIME_TYPE,
             MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.SIZE,
+            MediaStore.Audio.Media.YEAR,
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            projectionList.add(MediaStore.Audio.Media.RELATIVE_PATH)
+        } else {
+            @Suppress("DEPRECATION")
+            projectionList.add(MediaStore.Audio.Media.DATA)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            projectionList.add(MediaStore.Audio.Media.GENRE)
+        }
 
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} > 0"
+        val selection = "${MediaStore.Audio.Media.DURATION} > 0"
         val sortOrder = when (sortOption) {
             SortOption.TITLE -> "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
             SortOption.ARTIST -> "${MediaStore.Audio.Media.ARTIST} COLLATE NOCASE ASC, ${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
@@ -49,7 +67,7 @@ class MediaStoreRepository(private val context: Context) {
         runCatching {
             resolver.query(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                projection,
+                projectionList.toTypedArray(),
                 selection,
                 null,
                 sortOrder,
@@ -64,6 +82,15 @@ class MediaStoreRepository(private val context: Context) {
                 val mimeCol = cursor.getColumnIndex(MediaStore.Audio.Media.MIME_TYPE)
                 val dateCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_ADDED)
                 val sizeCol = cursor.getColumnIndex(MediaStore.Audio.Media.SIZE)
+                val yearCol = cursor.getColumnIndex(MediaStore.Audio.Media.YEAR)
+                val relPathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                } else -1
+                @Suppress("DEPRECATION")
+                val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+                val genreCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
+                } else -1
 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
@@ -86,16 +113,19 @@ class MediaStoreRepository(private val context: Context) {
                     val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol) else null
                     val dateAdded = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
                     val sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
+                    val yearVal = if (yearCol >= 0) cursor.getInt(yearCol).takeIf { it > 1900 }?.toString().orEmpty() else ""
+                    val genreVal = if (genreCol >= 0) cursor.getString(genreCol).orEmpty() else ""
 
-                    val contentUri = ContentUris.withAppendedId(
-                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                        id,
-                    )
-                    val artUri = if (albumId > 0L) {
-                        ContentUris.withAppendedId(albumArtBaseUri, albumId)
-                    } else {
-                        null
+                    val relPath = when {
+                        relPathCol >= 0 -> cursor.getString(relPathCol)
+                        dataCol >= 0 -> cursor.getString(dataCol)?.substringBeforeLast('/', "")
+                        else -> null
                     }
+                    val folderPath = normalizeFolderPath(relPath)
+                    val folderName = friendlyFolderName(folderPath)
+
+                    val contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+                    val artUri = if (albumId > 0L) ContentUris.withAppendedId(albumArtBaseUri, albumId) else null
                     val format = extractFormatLabel(displayName, mimeType)
 
                     tracks.add(
@@ -112,12 +142,181 @@ class MediaStoreRepository(private val context: Context) {
                             filePath = displayName,
                             dateAdded = dateAdded,
                             sizeBytes = sizeBytes,
+                            genre = genreVal,
+                            year = yearVal,
+                            folderName = folderName,
+                            folderPath = folderPath,
                         )
                     )
                 }
             }
         }
         tracks
+    }
+
+    fun applyOverridesAndFilter(
+        rawTracks: List<Track>,
+        overrides: Map<Long, TrackMetadataOverride>,
+        hiddenFolders: Set<String>,
+    ): List<Track> {
+        return rawTracks
+            .filter { it.folderPath !in hiddenFolders }
+            .map { tr ->
+                val ov = overrides[tr.id] ?: return@map tr
+                val customArt = ov.customArtPath?.let { path ->
+                    val file = File(path)
+                    if (file.exists()) Uri.fromFile(file) else null
+                }
+                tr.copy(
+                    title = ov.title?.takeIf { it.isNotBlank() } ?: tr.title,
+                    artist = ov.artist?.takeIf { it.isNotBlank() } ?: tr.artist,
+                    album = ov.album?.takeIf { it.isNotBlank() } ?: tr.album,
+                    genre = ov.genre?.takeIf { it.isNotBlank() } ?: tr.genre,
+                    year = ov.year?.takeIf { it.isNotBlank() } ?: tr.year,
+                    albumArtUri = customArt ?: tr.albumArtUri,
+                )
+            }
+    }
+
+    fun buildFoldersList(rawTracks: List<Track>, hiddenFolders: Set<String>): List<MusicFolder> {
+        return rawTracks
+            .groupBy { it.folderPath }
+            .map { (path, items) ->
+                MusicFolder(
+                    path = path,
+                    name = items.firstOrNull()?.folderName ?: friendlyFolderName(path),
+                    trackCount = items.size,
+                    isHidden = path in hiddenFolders,
+                )
+            }
+            .sortedByDescending { it.trackCount }
+    }
+
+    fun findDuplicateGroups(tracks: List<Track>): List<DuplicateGroup> {
+        val normalizedGroups = tracks.groupBy { tr ->
+            val t = tr.title.lowercase().replace(Regex("\\s+"), " ").trim()
+            val a = tr.artist.lowercase().replace(Regex("\\s+"), " ").trim()
+            val durSec = (tr.durationMs / 2000L)
+            "$t|$a|$durSec"
+        }
+        return normalizedGroups.values
+            .filter { it.size > 1 }
+            .map { list ->
+                val first = list.first()
+                DuplicateGroup(
+                    groupKey = "${first.title}_${first.artist}_${first.durationMs}",
+                    displayTitle = first.title,
+                    displayArtist = first.artist,
+                    tracks = list.sortedByDescending { it.sizeBytes },
+                )
+            }
+    }
+
+    fun buildMediaStoreDeletePendingIntent(uris: List<Uri>): PendingIntent? {
+        if (uris.isEmpty()) return null
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            MediaStore.createDeleteRequest(context.contentResolver, uris)
+        } else {
+            null
+        }
+    }
+
+    suspend fun deleteTracksLegacy(uris: List<Uri>): Int = withContext(Dispatchers.IO) {
+        var deleted = 0
+        uris.forEach { uri ->
+            runCatching {
+                if (context.contentResolver.delete(uri, null, null) > 0) deleted++
+            }
+        }
+        deleted
+    }
+
+    suspend fun saveCustomCoverImage(trackId: Long, sourceUri: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val raw = context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() }
+                ?: return@withContext null
+            val compressed = compressArtworkIfNeeded(raw)
+            val dir = File(context.filesDir, "covers").apply { mkdirs() }
+            val outFile = File(dir, "cover_${trackId}_${System.currentTimeMillis()}.jpg")
+            FileOutputStream(outFile).use { it.write(compressed) }
+            outFile.absolutePath
+        }.getOrNull()
+    }
+
+    suspend fun attemptMediaStoreMetadataUpdate(
+        track: Track,
+        title: String,
+        artist: String,
+        album: String,
+    ) = withContext(Dispatchers.IO) {
+        runCatching {
+            val values = ContentValues().apply {
+                put(MediaStore.Audio.Media.TITLE, title)
+                put(MediaStore.Audio.Media.ARTIST, artist)
+                put(MediaStore.Audio.Media.ALBUM, album)
+            }
+            context.contentResolver.update(track.contentUri, values, null, null)
+        }
+    }
+
+    suspend fun loadLocalVideos(): List<LocalVideo> = withContext(Dispatchers.IO) {
+        val videos = mutableListOf<LocalVideo>()
+        val projection = buildList {
+            add(MediaStore.Video.Media._ID)
+            add(MediaStore.Video.Media.TITLE)
+            add(MediaStore.Video.Media.DURATION)
+            add(MediaStore.Video.Media.SIZE)
+            add(MediaStore.Video.Media.DATE_ADDED)
+            add(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+        }.toTypedArray()
+
+        runCatching {
+            context.contentResolver.query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                "${MediaStore.Video.Media.DURATION} > 0",
+                null,
+                "${MediaStore.Video.Media.DATE_ADDED} DESC",
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.TITLE)
+                val durCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+                val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+                val bucketCol = cursor.getColumnIndex(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idCol)
+                    val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: "Video"
+                    val dur = cursor.getLong(durCol).coerceAtLeast(0L)
+                    val size = cursor.getLong(sizeCol).coerceAtLeast(0L)
+                    val added = cursor.getLong(dateCol)
+                    val bucket = if (bucketCol >= 0) cursor.getString(bucketCol) ?: "Galería" else "Galería"
+                    val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+                    videos.add(LocalVideo(id, title, dur, uri, size, added, bucket))
+                }
+            }
+        }
+        videos
+    }
+
+    suspend fun loadVideoFromPickerUri(uri: Uri): LocalVideo? = withContext(Dispatchers.IO) {
+        runCatching {
+            val retriever = MediaMetadataRetriever()
+            retriever.setDataSource(context, uri)
+            val dur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            retriever.release()
+            val name = queryDisplayName(context.contentResolver, uri)?.substringBeforeLast('.') ?: "Video seleccionado"
+            LocalVideo(
+                id = uri.toString().hashCode().toLong(),
+                title = name,
+                durationMs = dur,
+                contentUri = uri,
+                sizeBytes = 0L,
+                dateAdded = System.currentTimeMillis() / 1000L,
+                folderName = "Galería",
+            )
+        }.getOrNull()
     }
 
     suspend fun loadTrackFromUri(uri: Uri): Track? = withContext(Dispatchers.IO) {
@@ -155,7 +354,16 @@ class MediaStoreRepository(private val context: Context) {
     }
 
     suspend fun extractArtworkBytes(track: Track): ByteArray? = withContext(Dispatchers.IO) {
-        // 1. Try embedded artwork via MediaMetadataRetriever
+        val artUri = track.albumArtUri
+        if (artUri != null && artUri.scheme == "file") {
+            val fileBytes = runCatching {
+                File(artUri.path ?: "").takeIf { it.exists() }?.readBytes()
+            }.getOrNull()
+            if (fileBytes != null && fileBytes.isNotEmpty()) {
+                return@withContext compressArtworkIfNeeded(fileBytes)
+            }
+        }
+
         val embedded = runCatching {
             val retriever = MediaMetadataRetriever()
             retriever.setDataSource(context, track.contentUri)
@@ -167,8 +375,7 @@ class MediaStoreRepository(private val context: Context) {
             return@withContext compressArtworkIfNeeded(embedded)
         }
 
-        // 2. Fallback to MediaStore album art URI
-        val artUri = track.albumArtUri ?: return@withContext null
+        if (artUri == null) return@withContext null
         runCatching {
             context.contentResolver.openInputStream(artUri)?.use { input ->
                 val raw = input.readBytes()
@@ -178,7 +385,6 @@ class MediaStoreRepository(private val context: Context) {
     }
 
     suspend fun extractLyrics(track: Track): String? = withContext(Dispatchers.IO) {
-        // Check ID3v2 USLT (Unsynchronised Lyrics) frame directly from local file bytes
         runCatching {
             context.contentResolver.openInputStream(track.contentUri)?.use { input ->
                 val header = ByteArray(10)
@@ -200,9 +406,7 @@ class MediaStoreRepository(private val context: Context) {
                         readTotal += r
                     }
                     parseUsltFromId3(tagData, readTotal)
-                } else {
-                    null
-                }
+                } else null
             }
         }.getOrNull()
     }
@@ -220,7 +424,6 @@ class MediaStoreRepository(private val context: Context) {
             if (frameId == "USLT" && frameSize > 5) {
                 val payloadStart = pos + 10
                 val encoding = data[payloadStart].toInt() and 0xFF
-                // Skip encoding (1 byte) + language (3 bytes) + content descriptor until null terminator
                 var textStart = payloadStart + 4
                 val charset = when (encoding) {
                     1, 2 -> Charsets.UTF_16
@@ -281,11 +484,30 @@ class MediaStoreRepository(private val context: Context) {
             .sortedBy { it.name.lowercase() }
     }
 
+    private fun normalizeFolderPath(raw: String?): String {
+        val cleaned = raw?.trim('/')?.takeIf { it.isNotBlank() } ?: return "Music"
+        return cleaned.removePrefix("storage/emulated/0/").ifBlank { "Music" }
+    }
+
+    private fun friendlyFolderName(folderPath: String): String {
+        val lower = folderPath.lowercase()
+        return when {
+            lower.contains("whatsapp") -> "Audios de WhatsApp"
+            lower.contains("ringtone") -> "Tonos de llamada"
+            lower.contains("call") && lower.contains("record") -> "Grabaciones de llamadas"
+            lower.contains("download") -> "Descargas"
+            lower == "music" || lower.startsWith("music/") -> {
+                val sub = folderPath.removePrefix("Music").trim('/')
+                if (sub.isEmpty()) "Música" else sub.substringAfterLast('/')
+            }
+            lower.contains("record") -> "Grabaciones"
+            else -> folderPath.substringAfterLast('/').ifBlank { folderPath }
+        }
+    }
+
     private fun extractFormatLabel(displayName: String?, mimeType: String?): String {
         val ext = displayName?.substringAfterLast('.', "")?.uppercase()
-        if (!ext.isNullOrBlank() && ext.length in 2..5 && ext != displayName.uppercase()) {
-            return ext
-        }
+        if (!ext.isNullOrBlank() && ext.length in 2..5 && ext != displayName.uppercase()) return ext
         return when {
             mimeType?.contains("flac", ignoreCase = true) == true -> "FLAC"
             mimeType?.contains("mp4", ignoreCase = true) == true ||

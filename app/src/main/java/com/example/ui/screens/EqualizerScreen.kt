@@ -50,7 +50,6 @@ import kotlin.math.roundToInt
 @Composable
 fun EqualizerScreen(
     eqState: EqualizerState,
-    eqAlwaysActive: Boolean,
     onToggleEnabled: () -> Unit,
     onSelectPreset: (EqPreset) -> Unit,
     onBandChange: (Int, Float) -> Unit,
@@ -108,17 +107,15 @@ fun EqualizerScreen(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (eqAlwaysActive) {
-                        Text(
-                            text = "Fijo",
-                            color = colors.accentBright,
-                            fontFamily = JetBrainsMonoFamily,
-                            fontSize = 10.sp,
-                            modifier = Modifier.padding(end = 8.dp),
-                        )
-                    }
+                    Text(
+                        text = if (eqState.enabled) "Activo" else "Original",
+                        color = if (eqState.enabled) colors.accentBright else colors.textMuted,
+                        fontFamily = JetBrainsMonoFamily,
+                        fontSize = 10.5.sp,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
                     Switch(
-                        checked = eqState.enabled || eqAlwaysActive,
+                        checked = eqState.enabled,
                         onCheckedChange = { onToggleEnabled() },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
@@ -185,7 +182,7 @@ fun EqualizerScreen(
             // Live Glowing Frequency Response Curve
             EqCurveCanvas(
                 bandGainsDb = eqState.bandGainsDb,
-                enabled = eqState.enabled || eqAlwaysActive,
+                enabled = eqState.enabled,
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -207,7 +204,7 @@ fun EqualizerScreen(
                     VerticalEqSlider(
                         label = label,
                         gainDb = eqState.bandGainsDb.getOrElse(idx) { 0f },
-                        enabled = eqState.enabled || eqAlwaysActive,
+                        enabled = eqState.enabled,
                         onGainChange = { db -> onBandChange(idx, db) },
                         modifier = Modifier
                             .weight(1f)

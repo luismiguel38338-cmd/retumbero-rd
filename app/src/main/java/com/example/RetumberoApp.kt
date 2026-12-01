@@ -1,11 +1,21 @@
 package com.example
 
 import android.app.Application
+import com.example.audio.AudioConverterEngine
 import com.example.audio.AudioEffectsManager
+import com.example.audio.MusicAlarmScheduler
 import com.example.audio.PlaybackController
+import com.example.audio.ReplayGainAnalyzer
 import com.example.audio.RetumberoAudioProcessor
+import com.example.audio.RingtoneMakerEngine
+import com.example.audio.SessionVisualizerMonitor
+import com.example.audio.SpeakerTestEngine
+import com.example.audio.TvCastManager
+import com.example.audio.VoiceRecorderEngine
+import com.example.data.CoverArtFetcher
 import com.example.data.MediaStoreRepository
 import com.example.data.PreferencesRepository
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class RetumberoApp : Application() {
 
@@ -19,8 +29,8 @@ class RetumberoApp : Application() {
 }
 
 class AppContainer(application: Application) {
-    val gaplessPlaybackFlow = kotlinx.coroutines.flow.MutableStateFlow(true)
-    val audioSessionIdFlow = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val gaplessPlaybackFlow = MutableStateFlow(true)
+    val audioSessionIdFlow = MutableStateFlow(0)
     val audioProcessor = RetumberoAudioProcessor()
     val audioEffectsManager = AudioEffectsManager(audioProcessor)
     val mediaStoreRepository = MediaStoreRepository(application)
@@ -31,7 +41,18 @@ class AppContainer(application: Application) {
         mediaStoreRepository = mediaStoreRepository,
         gaplessPlaybackFlow = gaplessPlaybackFlow,
     )
-    val visualizerMonitor = com.example.audio.SessionVisualizerMonitor(application)
-    val speakerTestEngine = com.example.audio.SpeakerTestEngine(application)
-    val ringtoneMakerEngine = com.example.audio.RingtoneMakerEngine(application)
+    val visualizerMonitor = SessionVisualizerMonitor(application)
+    val speakerTestEngine = SpeakerTestEngine(application)
+    val ringtoneMakerEngine = RingtoneMakerEngine(application)
+    val voiceRecorderEngine = VoiceRecorderEngine(application)
+    val replayGainAnalyzer = ReplayGainAnalyzer(application)
+    val coverArtFetcher = CoverArtFetcher(application)
+    val audioConverterEngine = AudioConverterEngine(application)
+    val tvCastManager = TvCastManager(application)
+    val musicAlarmScheduler = MusicAlarmScheduler(
+        context = application,
+        playbackController = playbackController,
+        mediaStoreRepository = mediaStoreRepository,
+        preferencesRepository = preferencesRepository,
+    )
 }

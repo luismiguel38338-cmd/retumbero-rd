@@ -494,17 +494,7 @@ fun SpeakerTestScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = "RETUMBERO RD • v1.0 • Modo seguro activado",
-                color = colors.textMuted,
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 14.dp),
-            )
+            Spacer(modifier = Modifier.height(18.dp))
         }
     }
 }
