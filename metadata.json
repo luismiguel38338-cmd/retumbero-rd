@@ -1,0 +1,6 @@
+{
+  "name": "RETUMBERO RD",
+  "description": "Reproductor de música local estilo estéreo de carro con ecualizador de 10 bandas en tiempo real y Modo Retumbe, por LM Produce.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

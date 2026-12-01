@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">RETUMBERO RD</string>
+    <string name="brand_name">LM Produce</string>
+    <string name="subtitle_phone_music">Música de tu teléfono</string>
+    <string name="source_phone_mp3">TELÉFONO — MP3</string>
+    <string name="songs_on_phone">Canciones en tu teléfono</string>
+    <string name="nav_home">Inicio</string>
+    <string name="nav_equalizer">Ecualizador</string>
+    <string name="nav_effects">Efectos</string>
+    <string name="nav_library">Biblioteca</string>
+    <string name="now_playing_eyebrow">REPRODUCIENDO AHORA</string>
+    <string name="favorite_label">Favorito</string>
+    <string name="equalizer_title">Ecualizador</string>
+    <string name="bass_boost_label">Refuerzo de bajos</string>
+    <string name="virtualizer_label">Virtualizador</string>
+    <string name="effects_title">Efectos de sonido</string>
+    <string name="retumbe_mode_title">MODO RETUMBE</string>
+    <string name="retumbe_mode_subtitle">Bajos extremos para bocinas y carros</string>
+    <string name="surround_sound_label">Sonido envolvente</string>
+    <string name="reverb_label">Reverberación</string>
+    <string name="volume_amp_label">Amplificador de volumen</string>
+    <string name="night_compressor_label">Compresor nocturno</string>
+    <string name="balance_label">Balance</string>
+    <string name="effects_realtime_note">Los cambios se aplican en tiempo real</string>
+    <string name="search_placeholder">Buscar canciones, artistas…</string>
+    <string name="tab_songs">Canciones</string>
+    <string name="tab_albums">Álbumes</string>
+    <string name="tab_artists">Artistas</string>
+    <string name="tab_playlists">Listas</string>
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_footer">Retumbero RD versión 1.0 — Hecho por LM Produce</string>
+    <string name="permission_title">Tu música local, sin internet</string>
+    <string name="permission_description">Retumbero RD reproduce únicamente las canciones guardadas en la memoria de tu teléfono. Necesitamos permiso de audio para cargar tus archivos, portadas y álbumes.</string>
+    <string name="permission_grant_button">Permitir acceso a mi música</string>
+    <string name="permission_settings_button">Abrir ajustes del sistema</string>
+</resources>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer glowing car-stereo rotary ring -->
+    <path
+        android:fillColor="#18181D"
+        android:pathData="M54,54m-29,0a29,29 0,1 1,58 0a29,29 0,1 1,-58 0"
+        android:strokeWidth="4.5">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="25"
+                android:startY="25"
+                android:endX="83"
+                android:endY="83"
+                android:type="linear">
+                <item android:color="#FF7A2E" android:offset="0.0" />
+                <item android:color="#FF4514" android:offset="0.55" />
+                <item android:color="#C92208" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Inner subtle dark cone -->
+    <path
+        android:fillColor="#0F0F13"
+        android:pathData="M54,54m-21,0a21,21 0,1 1,42 0a21,21 0,1 1,-42 0" />
+    <!-- 5 Bold Equalizer Bars inside the subwoofer ring -->
+    <path
+        android:fillColor="#FF5A24"
+        android:pathData="M37,49 h4.5 a2,2 0 0 1 2,2 v10 a2,2 0 0 1 -2,2 h-4.5 a2,2 0 0 1 -2,-2 v-10 a2,2 0 0 1 2,-2 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M44.5,41 h4.5 a2,2 0 0 1 2,2 v22 a2,2 0 0 1 -2,2 h-4.5 a2,2 0 0 1 -2,-2 v-22 a2,2 0 0 1 2,-2 z" />
+    <path
+        android:fillColor="#FF4D1A"
+        android:pathData="M52,36 h4.5 a2,2 0 0 1 2,2 v32 a2,2 0 0 1 -2,2 h-4.5 a2,2 0 0 1 -2,-2 v-32 a2,2 0 0 1 2,-2 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M59.5,43 h4.5 a2,2 0 0 1 2,2 v18 a2,2 0 0 1 -2,2 h-4.5 a2,2 0 0 1 -2,-2 v-18 a2,2 0 0 1 2,-2 z" />
+    <path
+        android:fillColor="#FF5A24"
+        android:pathData="M67,48 h4.5 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-4.5 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z" />
+</vector>
