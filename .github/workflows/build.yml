@@ -16,11 +16,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17 (Temurin)
+      - name: Set up JDK 21 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Locate Android project root
         id: locate
@@ -68,11 +68,17 @@ jobs:
 
       - name: Build Debug APK
         working-directory: ${{ steps.locate.outputs.project_dir }}
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon --no-configuration-cache
 
       - name: Run Debug Unit Tests
         working-directory: ${{ steps.locate.outputs.project_dir }}
-        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+        run: ./gradlew testDebugUnitTest --no-daemon --no-configuration-cache --stacktrace
+
+      - name: Print Unit Test Failure Details
+        if: failure()
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          find app/build/test-results/testDebugUnitTest -name "*.xml" -exec echo "=== {} ===" \; -exec cat {} \; || true
 
       - name: Upload Unit Test Report on failure
         if: failure()

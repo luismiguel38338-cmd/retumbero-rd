@@ -147,11 +147,15 @@ class AudioRoutingMonitor(private val context: Context) {
     }
 
     private fun readCurrentRouteInfo(): ActiveAudioRouteInfo {
-        val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        val outputs = runCatching {
+            audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        }.getOrDefault(emptyArray())
         val wired = outputs.firstOrNull { isWiredType(it.type) }
         val bt = outputs.firstOrNull { isBluetoothType(it.type) }
 
-        val inCarMode = uiModeManager.currentModeType == Configuration.UI_MODE_TYPE_CAR
+        val inCarMode = runCatching {
+            uiModeManager.currentModeType == Configuration.UI_MODE_TYPE_CAR
+        }.getOrDefault(false)
         return when {
             wired != null -> {
                 val label = wired.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Audífonos de cable"
