@@ -14,11 +14,14 @@ import com.example.model.EQ_MIN_DB
 import com.example.model.EQ_PRO_FREQUENCIES_HZ
 import com.example.model.EqPreset
 import com.example.model.EqualizerState
+import com.example.model.LiveProcessorState
 import com.example.model.SleepTimerOption
 import com.example.model.SortOption
 import com.example.model.SoundEffectsState
+import com.example.model.applySingleLiveKnobTo10Bands
 import com.example.model.computeMiniEqBandsFrom10
 import com.example.model.downsample31To10
+import com.example.model.extract5KnobsFrom10Bands
 import com.example.model.interpolate10To31
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -319,5 +322,142 @@ class ExampleUnitTest {
         assertEquals(6, SleepTimerOption.entries.size)
         assertEquals(0, SleepTimerOption.OFF.minutes)
         assertTrue(SleepTimerOption.MIN_60.minutes == 60)
+    }
+
+    @Test
+    fun live_processor_5_knobs_sync_with_10_band_eq() {
+        val flat10 = List(10) { 0f }
+        // Subir perilla 0 (80 Hz) a +9 dB y verificar propagación a bandas graves reales (62 Hz y 125 Hz)
+        val updated10 = applySingleLiveKnobTo10Bands(flat10, knobIndex = 0, targetGainDb = 9.0f)
+        assertEquals(10, updated10.size)
+        assertTrue("La banda de 62 Hz debe subir (${updated10[1]})", updated10[1] > 4.0f)
+        assertTrue("La banda de 125 Hz debe subir (${updated10[2]})", updated10[2] > 3.0f)
+
+        val readBack5 = extract5KnobsFrom10Bands(updated10)
+        assertEquals(5, readBack5.size)
+        assertTrue("La perilla de 80 Hz leída debe reflejar el aumento (${readBack5[0]})", readBack5[0] > 4.5f)
+    }
+
+    @Test
+    fun live_processor_bypass_when_inactive_or_master_eq_disabled() {
+        val processor = RetumberoAudioProcessor()
+        processor.configure(AudioProcessor.AudioFormat(44100, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.updateSettings(
+            equalizer = EqualizerState(
+                enabled = true,
+                bandGainsDb = List(10) { 0f },
+                bassBoostPercent = 0,
+                virtualizerPercent = 0,
+            ),
+            effects = SoundEffectsState(
+                retumbeMode = false,
+                bassBoostEnabled = false,
+                surroundEnabled = false,
+                reverbEnabled = false,
+                volumeAmpEnabled = false,
+                nightCompressorEnabled = false,
+                subwooferMode = false,
+                vocalRemoverEnabled = false,
+            ),
+            settings = AppSettings(
+                speakerProtection = false,
+                safeVolumeLimitPercent = 100,
+                smoothEqTransitions = false,
+            ),
+            liveProcessor = LiveProcessorState(
+                active = false,
+                tubeStripEnabled = true,
+                tubeDrivePercent = 100,
+                warmthPercent = 100,
+                sweepHz = 60f,
+                widePercent = 80,
+                restorerLevelPercent = 100,
+            ),
+        )
+
+        val frames = 256
+        val inBuf = ByteBuffer.allocateDirect(frames * 4).order(ByteOrder.LITTLE_ENDIAN)
+        val inputSamples = ShortArray(frames * 2)
+        for (i in 0 until frames) {
+            val sample = (14000.0 * sin(2.0 * Math.PI * 65.0 * i / 44100.0)).toInt().toShort()
+            inputSamples[i * 2] = sample
+            inputSamples[i * 2 + 1] = sample
+            inBuf.putShort(sample)
+            inBuf.putShort(sample)
+        }
+        inBuf.flip()
+
+        processor.queueInput(inBuf)
+        val outBuf = processor.output.order(ByteOrder.LITTLE_ENDIAN)
+        var maxDiff = 0
+        for (i in 0 until frames * 2) {
+            val outSample = outBuf.short.toInt()
+            maxDiff = maxOf(maxDiff, abs(outSample - inputSamples[i].toInt()))
+        }
+        assertTrue("Con active=false el Procesador en Vivo debe quedar en bypass, maxDiff=$maxDiff", maxDiff <= 3)
+        assertEquals(0f, processor.liveTelemetryFlow.value.limiterGrDb, 0.01f)
+    }
+
+    @Test
+    fun live_processor_bass_restorer_and_real_limiter_gr_db_and_fft_respond() {
+        val processor = RetumberoAudioProcessor()
+        processor.configure(AudioProcessor.AudioFormat(44100, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.updateSettings(
+            equalizer = EqualizerState(
+                enabled = true,
+                preset = EqPreset.HEAVY_BASS,
+                bandGainsDb = EqPreset.HEAVY_BASS.gainsDb,
+            ),
+            effects = SoundEffectsState(
+                retumbeMode = true,
+                bassBoostEnabled = true,
+                bassBoostPercent = 100,
+                volumeAmpEnabled = true,
+                volumeAmpPercent = 100,
+            ),
+            settings = AppSettings(
+                speakerProtection = true,
+                dangerousLevelWarning = true,
+                smoothEqTransitions = false,
+                safeVolumeLimitPercent = 100,
+            ),
+            liveProcessor = LiveProcessorState(
+                active = true,
+                tubeStripEnabled = true,
+                tubeDrivePercent = 85,
+                warmthPercent = 70,
+                sweepHz = 60f,
+                widePercent = 65,
+                restorerLevelPercent = 95,
+            ),
+        )
+
+        // Alimentar varios bloques con señal de 60 Hz de amplitud alta para activar limitador y llenar ventana FFT decimada
+        val frames = 2048
+        repeat(4) {
+            val inBuf = ByteBuffer.allocateDirect(frames * 4).order(ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until frames) {
+                val sample = (28000.0 * sin(2.0 * Math.PI * 60.0 * (it * frames + i) / 44100.0)).toInt().toShort()
+                inBuf.putShort(sample)
+                inBuf.putShort(sample)
+            }
+            inBuf.flip()
+            processor.queueInput(inBuf)
+            val outBuf = processor.output.order(ByteOrder.LITTLE_ENDIAN)
+            while (outBuf.remaining() >= 2) {
+                val sample = abs(outBuf.short.toInt())
+                assertTrue("Limitador debe acotar la señal por protección de bocinas", sample <= 32767)
+            }
+        }
+
+        val telemetry = processor.liveTelemetryFlow.value
+        assertEquals(32, telemetry.fftSpectrum30To150Hz.size)
+        assertTrue("La energía de graves 30–120 Hz debe ser notable (> 0.2), fue ${telemetry.bassEnergyFraction}", telemetry.bassEnergyFraction > 0.2f)
+        assertTrue("El LIMITER GR real debe ser > 0 dB bajo sobrecarga, fue ${telemetry.limiterGrDb}", telemetry.limiterGrDb > 0.05f)
+        // Índice 8 corresponde aproximadamente a 30 + (8/31)*120 ~= 61 Hz
+        val near60Peak = telemetry.fftSpectrum30To150Hz.subList(5, 12).maxOrNull() ?: 0f
+        assertTrue("El espectro CRISTAL alrededor de 60 Hz debe responder (> 0.25), fue $near60Peak", near60Peak > 0.25f)
     }
 }

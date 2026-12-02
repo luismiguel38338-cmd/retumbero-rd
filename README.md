@@ -2,7 +2,7 @@
 
 **RETUMBERO RD** (`com.lmproduce.retumberord`) es un reproductor de música y video local profesional para Android construido en Kotlin y Jetpack Compose con tema oscuro y acento naranja-rojo (`#FF4D1A`), diseñado para reproducir exclusivamente la música y videos guardados en tu teléfono (**sin radio, sin emisoras y sin streaming**).
 
-## Las 54 pantallas y funciones incluidas
+## Las 55 pantallas y funciones incluidas
 
 ### Pantallas principales y DSP (1–10)
 1. **Inicio — Control realista**: frente de radio automotriz estilo «Car Audio» con pantalla dot-matrix LCD (`TELÉFONO — MP3`, reloj y nivel en vivo), perilla giratoria táctil de volumen, botones `BASS`, `EQ`, `USB`, `SRC`, accesos rápidos a `El Bajo`, `Modo Carro`, `Modo Fiesta` y lista rápida de canciones locales.
@@ -63,7 +63,8 @@
 52. **Mini Ecualizador en el reproductor**: control rápido de 5 bandas macro dentro de la pantalla del Reproductor.
 53. **Modo bolsillo**: bloqueo anti-toques accidentales en pantalla cuando la música está sonando en el bolsillo.
 54. **El Bajo**: visualización 3D/vectorial en vivo de dos bocinas subwoofer pulsando con la energía real de los bajos (`20–120 Hz`).
+55. **Procesador en Vivo («Epic Bass»)**: excepción visual aprobada en cristal azul oscuro con **Panel CRISTAL FFT (`30–150 Hz`)** sobre audio ya procesado, medidores `Grave` / `Pico` y lectura real de **`LIMITER GR dB`**, franja **RETUMBE · TUBE-58** (saturación cálida `Tube`, `Calidez` y 5 perillas de EQ enlazadas a la cadena real de 10 bandas), **Radio Pioneer central** con marquesina y aro luminoso reactivo al bajo, y **Bass Restorer** (`Sweep` `40–110 Hz`, `Wide`, `Level`) por debajo de la Protección de bocinas.
 
 ## Compilación automática en GitHub Actions
 
-El proyecto incluye el Gradle Wrapper completo (`gradlew`, `gradlew.bat`, `gradle/wrapper/`) y `.github/workflows/build.yml` con JDK 17 (`temurin`), ejecutando `./gradlew assembleDebug` y `./gradlew testDebugUnitTest`.
+El proyecto incluye el Gradle Wrapper completo (`gradlew`, `gradlew.bat`, `gradle/wrapper/`) y `.github/workflows/build.yml` con JDK 21 (`temurin`), ejecutando `./gradlew assembleDebug` y `./gradlew testDebugUnitTest`.

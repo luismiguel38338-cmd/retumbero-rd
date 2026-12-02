@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Waves
@@ -71,6 +72,7 @@ fun EffectsScreen(
     onToggleNightCompressor: () -> Unit,
     onBalanceChange: (Float) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenLiveProcessor: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalRetumberoColors.current
@@ -205,6 +207,63 @@ fun EffectsScreen(
                         uncheckedTrackColor = Color.Black.copy(alpha = 0.35f),
                     ),
                     modifier = Modifier.testTag("effects_retumbe_switch"),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Tarjeta de acceso al Procesador en Vivo (Pantalla 55 — Cristal Azul «Epic Bass»)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(heroShape)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(Color(0xFF102A54), Color(0xFF071328))
+                        )
+                    )
+                    .border(1.3.dp, Color(0xFF34D2FF).copy(alpha = 0.65f), heroShape)
+                    .clickable(onClick = onOpenLiveProcessor)
+                    .testTag("effects_live_processor_card")
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF34D2FF).copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.LocalFireDepartment,
+                        contentDescription = null,
+                        tint = Color(0xFF34D2FF),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "PROCESADOR EN VIVO",
+                        color = Color(0xFFEAF5FF),
+                        fontFamily = SpaceGroteskFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        letterSpacing = 0.5.sp,
+                    )
+                    Text(
+                        text = "Cristal FFT, Tube-58 y Restaurador de bajos",
+                        color = Color(0xFF94B8DE),
+                        fontSize = 12.sp,
+                    )
+                }
+                Text(
+                    text = "ABRIR",
+                    color = Color(0xFF34D2FF),
+                    fontFamily = SpaceGroteskFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
                 )
             }
 

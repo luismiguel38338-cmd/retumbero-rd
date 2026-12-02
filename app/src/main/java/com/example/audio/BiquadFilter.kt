@@ -114,6 +114,78 @@ class BiquadFilter(private val maxChannels: Int = 8) {
         if (!smoothTransitions) snapCoefficients()
     }
 
+    /** Filtro High-Shelf RBJ para moldear brillos con suavidad (perilla Calidez). */
+    fun configureHighShelf(sampleRate: Int, shelfFreqHz: Double, slope: Double, gainDb: Double) {
+        if (abs(gainDb) < 0.05 || sampleRate <= 0 || shelfFreqHz >= sampleRate * 0.48) {
+            targetB0 = 1.0
+            targetB1 = 0.0
+            targetB2 = 0.0
+            targetA1 = 0.0
+            targetA2 = 0.0
+            targetBypass = true
+            if (!smoothTransitions) snapCoefficients()
+            return
+        }
+
+        val a = 10.0.pow(gainDb / 40.0)
+        val omega = 2.0 * PI * shelfFreqHz / sampleRate
+        val sinW = sin(omega)
+        val cosW = cos(omega)
+        val twoSqrtAAlpha = 2.0 * sqrt(a) * (sinW / 2.0) * sqrt((a + 1.0 / a) * (1.0 / slope - 1.0) + 2.0)
+
+        val rawB0 = a * ((a + 1.0) + (a - 1.0) * cosW + twoSqrtAAlpha)
+        val rawB1 = -2.0 * a * ((a - 1.0) + (a + 1.0) * cosW)
+        val rawB2 = a * ((a + 1.0) + (a - 1.0) * cosW - twoSqrtAAlpha)
+        val rawA0 = (a + 1.0) - (a - 1.0) * cosW + twoSqrtAAlpha
+        val rawA1 = 2.0 * ((a - 1.0) - (a + 1.0) * cosW)
+        val rawA2 = (a + 1.0) - (a - 1.0) * cosW - twoSqrtAAlpha
+
+        val invA0 = 1.0 / rawA0
+        targetB0 = rawB0 * invA0
+        targetB1 = rawB1 * invA0
+        targetB2 = rawB2 * invA0
+        targetA1 = rawA1 * invA0
+        targetA2 = rawA2 * invA0
+        targetBypass = false
+        if (!smoothTransitions) snapCoefficients()
+    }
+
+    /** Filtro pasa-banda RBJ de ganancia 0 dB en el pico para el Restaurador de bajos (Sweep + Wide). */
+    fun configureBandPass(sampleRate: Int, centerFreqHz: Double, q: Double) {
+        if (sampleRate <= 0 || centerFreqHz <= 5.0 || centerFreqHz >= sampleRate * 0.48) {
+            targetB0 = 1.0
+            targetB1 = 0.0
+            targetB2 = 0.0
+            targetA1 = 0.0
+            targetA2 = 0.0
+            targetBypass = true
+            if (!smoothTransitions) snapCoefficients()
+            return
+        }
+
+        val safeQ = q.coerceIn(0.35, 8.0)
+        val omega = 2.0 * PI * centerFreqHz / sampleRate
+        val sinW = sin(omega)
+        val cosW = cos(omega)
+        val alpha = sinW / (2.0 * safeQ)
+
+        val rawB0 = alpha
+        val rawB1 = 0.0
+        val rawB2 = -alpha
+        val rawA0 = 1.0 + alpha
+        val rawA1 = -2.0 * cosW
+        val rawA2 = 1.0 - alpha
+
+        val invA0 = 1.0 / rawA0
+        targetB0 = rawB0 * invA0
+        targetB1 = rawB1 * invA0
+        targetB2 = rawB2 * invA0
+        targetA1 = rawA1 * invA0
+        targetA2 = rawA2 * invA0
+        targetBypass = false
+        if (!smoothTransitions) snapCoefficients()
+    }
+
     private fun snapCoefficients() {
         curB0 = targetB0
         curB1 = targetB1

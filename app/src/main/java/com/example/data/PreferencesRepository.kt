@@ -14,6 +14,7 @@ import com.example.model.AppSettings
 import com.example.model.EQ_PRO_FREQUENCIES_HZ
 import com.example.model.EqPreset
 import com.example.model.EqualizerState
+import com.example.model.LiveProcessorState
 import com.example.model.MusicAlarmConfig
 import com.example.model.PlaybackHistoryItem
 import com.example.model.ResumeProgressItem
@@ -123,6 +124,15 @@ class PreferencesRepository(private val context: Context) {
         val OUTPUT_VOLUME_MAP_JSON = stringPreferencesKey("output_volume_map_json")
         val LAST_SCAN_MS = longPreferencesKey("last_scan_ms")
         val KNOWN_TRACK_DISCOVERED_JSON = stringPreferencesKey("known_track_discovered_json")
+
+        // Claves del Procesador en Vivo (Pantalla 55)
+        val LIVE_ACTIVE = booleanPreferencesKey("live_proc_active")
+        val LIVE_TUBE_STRIP = booleanPreferencesKey("live_proc_tube_strip")
+        val LIVE_TUBE_DRIVE = intPreferencesKey("live_proc_tube_drive")
+        val LIVE_WARMTH = intPreferencesKey("live_proc_warmth")
+        val LIVE_SWEEP_HZ = floatPreferencesKey("live_proc_sweep_hz")
+        val LIVE_WIDE_PCT = intPreferencesKey("live_proc_wide_pct")
+        val LIVE_RESTORER_LEVEL = intPreferencesKey("live_proc_restorer_level")
     }
 
     val tutorialSeenFlow: Flow<Boolean> = context.retumberoDataStore.data.map { prefs ->
@@ -178,6 +188,18 @@ class PreferencesRepository(private val context: Context) {
             subwooferLevelPercent = prefs[Keys.FX_SUBWOOFER_PCT] ?: 80,
             vocalRemoverEnabled = prefs[Keys.FX_VOCAL_REMOVER_ENABLED] ?: false,
             vocalRemoverPercent = prefs[Keys.FX_VOCAL_REMOVER_PCT] ?: 80,
+        )
+    }
+
+    val liveProcessorStateFlow: Flow<LiveProcessorState> = context.retumberoDataStore.data.map { prefs ->
+        LiveProcessorState(
+            active = prefs[Keys.LIVE_ACTIVE] ?: true,
+            tubeStripEnabled = prefs[Keys.LIVE_TUBE_STRIP] ?: true,
+            tubeDrivePercent = (prefs[Keys.LIVE_TUBE_DRIVE] ?: 30).coerceIn(0, 100),
+            warmthPercent = (prefs[Keys.LIVE_WARMTH] ?: 35).coerceIn(0, 100),
+            sweepHz = (prefs[Keys.LIVE_SWEEP_HZ] ?: 62f).coerceIn(40f, 110f),
+            widePercent = (prefs[Keys.LIVE_WIDE_PCT] ?: 55).coerceIn(0, 100),
+            restorerLevelPercent = (prefs[Keys.LIVE_RESTORER_LEVEL] ?: 45).coerceIn(0, 100),
         )
     }
 
@@ -412,10 +434,23 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun saveLiveProcessor(state: LiveProcessorState) {
+        context.retumberoDataStore.edit { prefs ->
+            prefs[Keys.LIVE_ACTIVE] = state.active
+            prefs[Keys.LIVE_TUBE_STRIP] = state.tubeStripEnabled
+            prefs[Keys.LIVE_TUBE_DRIVE] = state.tubeDrivePercent.coerceIn(0, 100)
+            prefs[Keys.LIVE_WARMTH] = state.warmthPercent.coerceIn(0, 100)
+            prefs[Keys.LIVE_SWEEP_HZ] = state.sweepHz.coerceIn(40f, 110f)
+            prefs[Keys.LIVE_WIDE_PCT] = state.widePercent.coerceIn(0, 100)
+            prefs[Keys.LIVE_RESTORER_LEVEL] = state.restorerLevelPercent.coerceIn(0, 100)
+        }
+    }
+
     suspend fun resetAllSettings() {
         saveEqualizer(EqualizerState())
         saveSoundEffects(SoundEffectsState())
         saveSettings(AppSettings())
+        saveLiveProcessor(LiveProcessorState())
     }
 
     suspend fun saveTrackEq(trackId: Long, gains10: List<Float>) {

@@ -9,6 +9,7 @@ import com.example.model.OutputRouteCategory
 import com.example.model.SongCutterResult
 import com.example.model.TouchlessSensitivity
 import com.example.model.Track
+import com.example.model.applySingleLiveKnobTo10Bands
 import com.example.model.downsample31To10
 import com.example.model.interpolate10To31
 import kotlinx.coroutines.flow.StateFlow
@@ -285,4 +286,48 @@ suspend fun MusicViewModel.trimSongAndSaveNewFile(
         rescanLibrary()
     }
     return result
+}
+
+// --- Procesador en Vivo (Pantalla 55 — «Epic Bass») ---
+
+fun MusicViewModel.setLiveProcessorActive(active: Boolean) {
+    updateLiveProcessorState(liveProcessorState.value.copy(active = active))
+}
+
+fun MusicViewModel.setLiveTubeStripEnabled(enabled: Boolean) {
+    updateLiveProcessorState(liveProcessorState.value.copy(tubeStripEnabled = enabled))
+}
+
+fun MusicViewModel.setLiveTubeDrivePercent(percent: Int) {
+    updateLiveProcessorState(liveProcessorState.value.copy(tubeDrivePercent = percent.coerceIn(0, 100)))
+}
+
+fun MusicViewModel.setLiveWarmthPercent(percent: Int) {
+    updateLiveProcessorState(liveProcessorState.value.copy(warmthPercent = percent.coerceIn(0, 100)))
+}
+
+fun MusicViewModel.updateLiveEqKnob(knobIndex: Int, gainDb: Float) {
+    val cur = equalizerState.value
+    val updated10 = applySingleLiveKnobTo10Bands(cur.bandGainsDb, knobIndex, gainDb)
+    updateEqualizer(
+        cur.copy(
+            enabled = true,
+            preset = EqPreset.CUSTOM,
+            bandGainsDb = updated10,
+            proBandGainsDb = interpolate10To31(updated10),
+        ),
+        fromUserAdjustment = true,
+    )
+}
+
+fun MusicViewModel.setLiveSweepHz(hz: Float) {
+    updateLiveProcessorState(liveProcessorState.value.copy(sweepHz = hz.coerceIn(40f, 110f)))
+}
+
+fun MusicViewModel.setLiveWidePercent(percent: Int) {
+    updateLiveProcessorState(liveProcessorState.value.copy(widePercent = percent.coerceIn(0, 100)))
+}
+
+fun MusicViewModel.setLiveRestorerLevelPercent(percent: Int) {
+    updateLiveProcessorState(liveProcessorState.value.copy(restorerLevelPercent = percent.coerceIn(0, 100)))
 }

@@ -191,3 +191,85 @@ fun computeMiniEqBandsFrom10(gains10: List<Float>): List<Float> {
         ((g[8] + g[9]) / 2f).roundToInt().toFloat(),
     )
 }
+
+// --- Procesador en Vivo (Pantalla 55 — «Epic Bass») ---
+
+val EQ_LIVE_KNOB_FREQUENCIES_HZ = intArrayOf(80, 250, 1000, 3500, 10000)
+val EQ_LIVE_KNOB_LABELS = listOf("80 Hz", "250 Hz", "1 kHz", "3,5 kHz", "10 kHz")
+
+@Serializable
+data class LiveProcessorState(
+    val active: Boolean = true,
+    val tubeStripEnabled: Boolean = true,
+    val tubeDrivePercent: Int = 30,
+    val warmthPercent: Int = 35,
+    val sweepHz: Float = 62f,
+    val widePercent: Int = 55,
+    val restorerLevelPercent: Int = 45,
+)
+
+data class LiveProcessorTelemetry(
+    val fftSpectrum30To150Hz: List<Float> = List(32) { 0f },
+    val bassEnergyFraction: Float = 0f,
+    val bassEnergyDb: Float = -60f,
+    val peakFraction: Float = 0f,
+    val peakDb: Float = -60f,
+    val limiterGrDb: Float = 0f,
+)
+
+/** Lee las 5 perillas del Procesador en Vivo interpoladas desde las 10 bandas reales del EQ. */
+fun extract5KnobsFrom10Bands(gains10: List<Float>): List<Float> {
+    val safe10 = List(10) { idx -> gains10.getOrElse(idx) { 0f } }
+    val log10Freqs = EQ_FREQUENCIES_HZ.map { ln(it.toDouble()) }
+    return EQ_LIVE_KNOB_FREQUENCIES_HZ.map { knobHz ->
+        val lk = ln(knobHz.toDouble())
+        var idx = 0
+        while (idx < log10Freqs.lastIndex - 1 && lk > log10Freqs[idx + 1]) {
+            idx++
+        }
+        val f0 = log10Freqs[idx]
+        val f1 = log10Freqs[idx + 1]
+        val t = ((lk - f0) / (f1 - f0).coerceAtLeast(1e-6)).toFloat().coerceIn(0f, 1f)
+        (safe10[idx] + (safe10[idx + 1] - safe10[idx]) * t).coerceIn(EQ_MIN_DB, EQ_MAX_DB)
+    }
+}
+
+/**
+ * Aplica el movimiento de una de las 5 perillas (80 Hz, 250 Hz, 1 kHz, 3,5 kHz, 10 kHz)
+ * directamente sobre la cadena real de 10 bandas usando interpolación suave entre perillas vecinas.
+ */
+fun applySingleLiveKnobTo10Bands(
+    current10: List<Float>,
+    knobIndex: Int,
+    targetGainDb: Float,
+): List<Float> {
+    if (knobIndex !in EQ_LIVE_KNOB_FREQUENCIES_HZ.indices) return current10
+    val clampedTarget = targetGainDb.coerceIn(EQ_MIN_DB, EQ_MAX_DB)
+    val knobs5 = extract5KnobsFrom10Bands(current10).toMutableList()
+    knobs5[knobIndex] = clampedTarget
+
+    val logKnobs = EQ_LIVE_KNOB_FREQUENCIES_HZ.map { ln(it.toDouble()) }
+    return EQ_FREQUENCIES_HZ.mapIndexed { idx10, freqHz ->
+        val lf = ln(freqHz.toDouble())
+        val baseVal = when {
+            lf <= logKnobs.first() -> knobs5.first()
+            lf >= logKnobs.last() -> knobs5.last()
+            else -> {
+                var kIdx = 0
+                while (kIdx < logKnobs.lastIndex - 1 && lf > logKnobs[kIdx + 1]) {
+                    kIdx++
+                }
+                val f0 = logKnobs[kIdx]
+                val f1 = logKnobs[kIdx + 1]
+                val t = ((lf - f0) / (f1 - f0).coerceAtLeast(1e-6)).toFloat().coerceIn(0f, 1f)
+                knobs5[kIdx] + (knobs5[kIdx + 1] - knobs5[kIdx]) * t
+            }
+        }
+        // Conserva suavemente la forma previa donde no influye directamente esta perilla
+        val dist = kotlin.math.abs(lf - logKnobs[knobIndex])
+        val influence = if (dist < 1.35) (1.0 - dist / 1.35).toFloat() else 0f
+        val prev = current10.getOrElse(idx10) { 0f }
+        (prev + (baseVal - prev) * influence.coerceAtLeast(0.55f)).coerceIn(EQ_MIN_DB, EQ_MAX_DB)
+    }
+}
+

@@ -96,6 +96,7 @@ import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.LiveMicScreen
+import com.example.ui.screens.LiveProcessorScreen
 import com.example.ui.screens.MusicAlarmScreen
 import com.example.ui.screens.NewSongsScanScreen
 import com.example.ui.screens.PartyModeScreen
@@ -176,6 +177,13 @@ import com.example.ui.viewmodel.setHeadsetMultiTapEnabled
 import com.example.ui.viewmodel.setLiveMicEcho
 import com.example.ui.viewmodel.setLiveMicReverb
 import com.example.ui.viewmodel.setLiveMicVolume
+import com.example.ui.viewmodel.setLiveProcessorActive
+import com.example.ui.viewmodel.setLiveRestorerLevelPercent
+import com.example.ui.viewmodel.setLiveSweepHz
+import com.example.ui.viewmodel.setLiveTubeDrivePercent
+import com.example.ui.viewmodel.setLiveTubeStripEnabled
+import com.example.ui.viewmodel.setLiveWarmthPercent
+import com.example.ui.viewmodel.setLiveWidePercent
 import com.example.ui.viewmodel.setOutputVolumePreset
 import com.example.ui.viewmodel.setPauseOnBluetoothDisconnect
 import com.example.ui.viewmodel.setPauseOnWiredUnplug
@@ -201,6 +209,7 @@ import com.example.ui.viewmodel.toggleHiddenFolder
 import com.example.ui.viewmodel.toggleLiveMic
 import com.example.ui.viewmodel.trimSongAndSaveNewFile
 import com.example.ui.viewmodel.tvDevices
+import com.example.ui.viewmodel.updateLiveEqKnob
 import com.example.ui.viewmodel.updateMiniEqMacroBand
 import com.example.ui.viewmodel.updateProEqBand
 import com.example.ui.viewmodel.voiceElapsedMs
@@ -428,6 +437,8 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
     val rtaState by viewModel.rtaState.collectAsStateWithLifecycle()
     val liveMicActive by viewModel.liveMicActive.collectAsStateWithLifecycle()
     val liveMicHowlingWarning by viewModel.liveMicHowlingWarning.collectAsStateWithLifecycle()
+    val liveProcessorState by viewModel.liveProcessorState.collectAsStateWithLifecycle()
+    val liveTelemetry by viewModel.liveTelemetry.collectAsStateWithLifecycle()
 
     var showToolsHubSheet by remember { mutableStateOf(false) }
 
@@ -508,6 +519,7 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             onOpenFolders = { navController.navigate(RetumberoRoute.Folders) },
                             onOpenVideos = { navController.navigate(RetumberoRoute.Videos) },
                             onOpenVoiceRecorder = { navController.navigate(RetumberoRoute.VoiceRecorder) },
+                            onOpenLiveProcessor = { navController.navigate(RetumberoRoute.LiveProcessor) },
                             onOpenToolsHub = { showToolsHubSheet = true },
                             onRescanClick = viewModel::rescanLibrary,
                             onTutorialZoneBounds = { zoneIdx, rect ->
@@ -598,6 +610,7 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             onToggleNightCompressor = viewModel::toggleNightCompressor,
                             onBalanceChange = viewModel::setBalance,
                             onOpenSettings = { navController.navigate(RetumberoRoute.Settings) },
+                            onOpenLiveProcessor = { navController.navigate(RetumberoRoute.LiveProcessor) },
                         )
                     }
 
@@ -1251,6 +1264,29 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             playbackState = playbackState,
                             bassPunch = bassPunch,
                             onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.LiveProcessor> {
+                        LiveProcessorScreen(
+                            liveState = liveProcessorState,
+                            telemetry = liveTelemetry,
+                            equalizerState = eqState,
+                            playbackState = playbackState,
+                            onBack = { navController.popBackStack() },
+                            onToggleMasterEq = viewModel::setEqualizerEnabled,
+                            onSetLiveActive = viewModel::setLiveProcessorActive,
+                            onSetTubeStripEnabled = viewModel::setLiveTubeStripEnabled,
+                            onSetTubeDrivePercent = viewModel::setLiveTubeDrivePercent,
+                            onSetWarmthPercent = viewModel::setLiveWarmthPercent,
+                            onUpdateLiveEqKnob = viewModel::updateLiveEqKnob,
+                            onSetSweepHz = viewModel::setLiveSweepHz,
+                            onSetWidePercent = viewModel::setLiveWidePercent,
+                            onSetRestorerLevelPercent = viewModel::setLiveRestorerLevelPercent,
+                            onPreviousClick = viewModel::previousTrack,
+                            onPlayPauseClick = viewModel::togglePlayPause,
+                            onNextClick = viewModel::nextTrack,
+                            onOpenPlayer = { navController.navigate(RetumberoRoute.Player) },
                         )
                     }
                 }

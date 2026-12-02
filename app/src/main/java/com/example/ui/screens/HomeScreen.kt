@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
@@ -124,6 +125,7 @@ fun HomeScreen(
     onOpenFolders: () -> Unit,
     onOpenVideos: () -> Unit,
     onOpenVoiceRecorder: () -> Unit,
+    onOpenLiveProcessor: () -> Unit = {},
     onOpenToolsHub: () -> Unit,
     onRescanClick: () -> Unit,
     onTutorialZoneBounds: (Int, Rect) -> Unit = { _, _ -> },
@@ -423,6 +425,12 @@ fun HomeScreen(
                     onClick = onOpenToolsHub,
                     highlighted = true,
                     testTag = "home_chip_tools",
+                )
+                HomeQuickToolChip(
+                    icon = Icons.Rounded.GraphicEq,
+                    label = "En vivo",
+                    onClick = onOpenLiveProcessor,
+                    testTag = "home_chip_live_processor",
                 )
                 HomeQuickToolChip(
                     icon = Icons.Rounded.AutoAwesome,

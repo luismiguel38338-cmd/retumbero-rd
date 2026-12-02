@@ -8,6 +8,8 @@ import com.example.model.AppSettings
 import com.example.model.EQ_FREQUENCIES_HZ
 import com.example.model.EQ_PRO_FREQUENCIES_HZ
 import com.example.model.EqualizerState
+import com.example.model.LiveProcessorState
+import com.example.model.LiveProcessorTelemetry
 import com.example.model.SoundEffectsState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +20,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -30,8 +33,9 @@ import kotlin.math.tanh
  * - Ecualizador RBJ Biquad de 10 bandas o Modo PRO de 31 bandas ISO con rampas suaves
  * - Bypass maestro real cuando el ecualizador está apagado (sonido 100% original)
  * - Bass Boost, Subwoofer (30-60 Hz), Modo Retumbe, Envolvente M/S y Modo Pista (OOPS L-R)
- * - Compresor nocturno + Nivelador + Limitador suave protector de bocinas + Volumen seguro
- * - Emisión de espectro de 36 bandas y pulso de bajos (20-120 Hz) para animaciones
+ * - Procesador en Vivo («Epic Bass»): Saturación Tube, Calidez y Restaurador armónico de bajos (Sweep/Wide/Level)
+ * - Compresor nocturno + Nivelador + Limitador protector de bocinas + Volumen seguro
+ * - Emisión de espectro general de 36 bandas y telemetría FFT 30–150 Hz + LIMITER GR dB real
  */
 @UnstableApi
 class RetumberoAudioProcessor : BaseAudioProcessor() {
@@ -41,9 +45,16 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
     private val bassShelfFilter = BiquadFilter()
     private val subShelfFilter = BiquadFilter()
 
+    // Filtros del Procesador en Vivo (Pantalla 55)
+    private val warmthLowShelfFilter = BiquadFilter()
+    private val warmthHighShelfFilter = BiquadFilter()
+    private val restorerInBandPassFilter = BiquadFilter()
+    private val restorerHarmonicBandPassFilter = BiquadFilter()
+
     @Volatile private var eqState = EqualizerState()
     @Volatile private var effectsState = SoundEffectsState()
     @Volatile private var appSettings = AppSettings()
+    @Volatile private var liveState = LiveProcessorState()
     @Volatile private var fadeGain = 1f
     @Volatile private var currentTrackGainLinear = 1.0
 
@@ -56,6 +67,10 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
 
     private var compressorEnv = 0.0
     private var smoothedPreampLinear = 1.0
+    private var smoothedLiveMasterMix = 1.0
+    private var smoothedTubeStripMix = 1.0
+    private var smoothedTubeDrive = 0.3
+    private var smoothedRestorerMix = 0.45
     private var vocalLowPreserveState = 0.0
     private var peakDangerHoldCount = 0
     private var lastDangerEmitMs = 0L
@@ -71,6 +86,10 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
     private val _bassPunchFlow = MutableStateFlow(0f)
     val bassPunchFlow: StateFlow<Float> = _bassPunchFlow.asStateFlow()
 
+    // Telemetría en vivo 30–150 Hz + Grave + Pico + LIMITER GR dB real del motor DSP
+    private val _liveTelemetryFlow = MutableStateFlow(LiveProcessorTelemetry())
+    val liveTelemetryFlow: StateFlow<LiveProcessorTelemetry> = _liveTelemetryFlow.asStateFlow()
+
     private val fftWindowSize = 128
     private val pcmWindow = DoubleArray(fftWindowSize)
     private var pcmWindowIndex = 0
@@ -80,6 +99,22 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
     private val cosTable = Array(spectrumSize) { DoubleArray(fftWindowSize) }
     private val sinTable = Array(spectrumSize) { DoubleArray(fftWindowSize) }
     private var tablesSampleRate = 0
+
+    // Analizador de alta resolución 30–150 Hz por decimación 4:1 sobre señal YA procesada
+    private val liveBinCount = 32
+    private val liveWindowSize = 512 // 512 * 4 = 2048 muestras reales (~46 ms a 44.1 kHz)
+    private val liveDecimWindow = DoubleArray(liveWindowSize)
+    private var liveDecimWriteIdx = 0
+    private var liveDecimFactor = 4
+    private var liveDecimAccum = 0.0
+    private var liveDecimStep = 0
+    private var liveHopCounter = 0
+    private val smoothedLiveFft = FloatArray(liveBinCount)
+    private var smoothedPeakLinear = 0.0
+    private var smoothedLimiterGrDb = 0.0
+    private val liveCosTable = Array(liveBinCount) { DoubleArray(liveWindowSize) }
+    private val liveSinTable = Array(liveBinCount) { DoubleArray(liveWindowSize) }
+    private var liveTablesSampleRate = 0
 
     fun setHardwareCapabilities(
         bassSupported: Boolean,
@@ -96,15 +131,26 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
         equalizer: EqualizerState,
         effects: SoundEffectsState,
         settings: AppSettings,
+        liveProcessor: LiveProcessorState = liveState,
     ) {
         eqState = equalizer
         effectsState = effects
         appSettings = settings
+        liveState = liveProcessor
         val smooth = settings.smoothEqTransitions
         bandFilters.forEach { it.setSmoothTransitions(smooth) }
         proBandFilters.forEach { it.setSmoothTransitions(smooth) }
         bassShelfFilter.setSmoothTransitions(smooth)
         subShelfFilter.setSmoothTransitions(smooth)
+        warmthLowShelfFilter.setSmoothTransitions(smooth)
+        warmthHighShelfFilter.setSmoothTransitions(smooth)
+        restorerInBandPassFilter.setSmoothTransitions(smooth)
+        restorerHarmonicBandPassFilter.setSmoothTransitions(smooth)
+        recomputeFilters()
+    }
+
+    fun updateLiveProcessor(liveProcessor: LiveProcessorState) {
+        liveState = liveProcessor
         recomputeFilters()
     }
 
@@ -118,9 +164,13 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
 
     fun clearSpectrum() {
         smoothedSpectrum.fill(0f)
+        smoothedLiveFft.fill(0f)
+        smoothedPeakLinear = 0.0
+        smoothedLimiterGrDb = 0.0
         _spectrumFlow.value = FloatArray(spectrumSize)
         _bassPunchFlow.value = 0f
         _dangerousLevelFlow.value = false
+        _liveTelemetryFlow.value = LiveProcessorTelemetry()
     }
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
@@ -129,6 +179,7 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
         }
         currentSampleRate = inputAudioFormat.sampleRate.coerceAtLeast(8000)
         currentChannelCount = inputAudioFormat.channelCount.coerceIn(1, 8)
+        liveDecimFactor = if (currentSampleRate >= 32000) 4 else 2
         recomputeFilters()
         buildAnalyzerTables(currentSampleRate)
         return inputAudioFormat
@@ -139,9 +190,18 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
         proBandFilters.forEach { it.reset() }
         bassShelfFilter.reset()
         subShelfFilter.reset()
+        warmthLowShelfFilter.reset()
+        warmthHighShelfFilter.reset()
+        restorerInBandPassFilter.reset()
+        restorerHarmonicBandPassFilter.reset()
         compressorEnv = 0.0
         vocalLowPreserveState = 0.0
         pcmWindowIndex = 0
+        liveDecimWriteIdx = 0
+        liveDecimAccum = 0.0
+        liveDecimStep = 0
+        liveHopCounter = 0
+        liveDecimWindow.fill(0.0)
         peakDangerHoldCount = 0
     }
 
@@ -153,6 +213,7 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
     private fun recomputeFilters() {
         val eq = eqState
         val fx = effectsState
+        val live = liveState
         val masterActive = eq.enabled
         val q10 = if (appSettings.highAudioQuality) 1.414 else 1.25
         val q31 = 4.3
@@ -224,21 +285,73 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
             slope = 0.85,
             gainDb = subDb,
         )
+
+        // Calidez («RETUMBE · TUBE-58»): realce cálido en medios-graves (185 Hz) y atenuación suave de brillo (6,2 kHz)
+        val warmthNorm = if (masterActive && live.active && live.tubeStripEnabled) {
+            (live.warmthPercent.coerceIn(0, 100) / 100.0)
+        } else {
+            0.0
+        }
+        warmthLowShelfFilter.configureLowShelf(
+            sampleRate = currentSampleRate,
+            shelfFreqHz = 185.0,
+            slope = 0.70,
+            gainDb = warmthNorm * 4.5,
+        )
+        warmthHighShelfFilter.configureHighShelf(
+            sampleRate = currentSampleRate,
+            shelfFreqHz = 6200.0,
+            slope = 0.70,
+            gainDb = -warmthNorm * 3.2,
+        )
+
+        // Restaurador de bajos (Sweep 40..110 Hz, Wide 0..100%)
+        val sweepHz = live.sweepHz.toDouble().coerceIn(40.0, 110.0)
+        val wideNorm = live.widePercent.coerceIn(0, 100) / 100.0
+        val qRestorer = 3.4 - wideNorm * 2.5 // Wide 0% -> Q=3.4 (estrecho), 100% -> Q=0.9 (amplio)
+        restorerInBandPassFilter.configureBandPass(
+            sampleRate = currentSampleRate,
+            centerFreqHz = sweepHz,
+            q = qRestorer,
+        )
+        restorerHarmonicBandPassFilter.configureBandPass(
+            sampleRate = currentSampleRate,
+            centerFreqHz = (sweepHz * 1.28).coerceAtMost(155.0),
+            q = (qRestorer * 0.72).coerceIn(0.65, 2.5),
+        )
     }
 
     private fun buildAnalyzerTables(sampleRate: Int) {
-        if (tablesSampleRate == sampleRate) return
-        tablesSampleRate = sampleRate
-        val minFreq = 35.0
-        val maxFreq = min(14000.0, sampleRate * 0.45)
-        for (bin in 0 until spectrumSize) {
-            val frac = bin.toDouble() / (spectrumSize - 1)
-            val freq = minFreq * (maxFreq / minFreq).pow(frac)
-            val omega = 2.0 * PI * freq / sampleRate
-            for (n in 0 until fftWindowSize) {
-                val hann = 0.5 * (1.0 - cos(2.0 * PI * n / (fftWindowSize - 1)))
-                cosTable[bin][n] = cos(omega * n) * hann
-                sinTable[bin][n] = sin(omega * n) * hann
+        if (tablesSampleRate != sampleRate) {
+            tablesSampleRate = sampleRate
+            val minFreq = 35.0
+            val maxFreq = min(14000.0, sampleRate * 0.45)
+            for (bin in 0 until spectrumSize) {
+                val frac = bin.toDouble() / (spectrumSize - 1)
+                val freq = minFreq * (maxFreq / minFreq).pow(frac)
+                val omega = 2.0 * PI * freq / sampleRate
+                for (n in 0 until fftWindowSize) {
+                    val hann = 0.5 * (1.0 - cos(2.0 * PI * n / (fftWindowSize - 1)))
+                    cosTable[bin][n] = cos(omega * n) * hann
+                    sinTable[bin][n] = sin(omega * n) * hann
+                }
+            }
+        }
+
+        if (liveTablesSampleRate != sampleRate) {
+            liveTablesSampleRate = sampleRate
+            val effRate = sampleRate.toDouble() / liveDecimFactor.coerceAtLeast(1)
+            val minLive = 30.0
+            val maxLive = 150.0
+            for (bin in 0 until liveBinCount) {
+                val frac = bin.toDouble() / (liveBinCount - 1)
+                val freq = minLive * (maxLive / minLive).pow(frac)
+                val omega = 2.0 * PI * freq / effRate
+                for (n in 0 until liveWindowSize) {
+                    val hann = 0.5 * (1.0 - cos(2.0 * PI * n / (liveWindowSize - 1)))
+                    liveCosTable[bin][n] = cos(omega * n) * hann
+                    liveSinTable[bin][n] = sin(omega * n) * hann
+                }
             }
         }
     }
@@ -251,6 +364,7 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
         val fx = effectsState
         val eq = eqState
         val s = appSettings
+        val live = liveState
         val channels = currentChannelCount
         val masterActive = eq.enabled
         val useProFilters = masterActive && eq.isProMode
@@ -285,12 +399,24 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
         val safeCap = (s.safeVolumeLimitPercent.coerceIn(50, 100) / 100.0)
         val targetPreamp = 10.0.pow(ampDb / 20.0) * fadeGain.toDouble() * evenGain * safeCap
 
+        val targetLiveMaster = if (masterActive && live.active) 1.0 else 0.0
+        val targetTubeStrip = if (masterActive && live.active && live.tubeStripEnabled) 1.0 else 0.0
+        val targetTubeDrive = if (masterActive && live.active && live.tubeStripEnabled) {
+            live.tubeDrivePercent.coerceIn(0, 100) / 100.0
+        } else {
+            0.0
+        }
+        val targetRestorerMix = if (masterActive && live.active) {
+            live.restorerLevelPercent.coerceIn(0, 100) / 100.0
+        } else {
+            0.0
+        }
+
         val vocalMix = if (masterActive && fx.vocalRemoverEnabled && channels == 2) {
             (fx.vocalRemoverPercent.coerceIn(0, 100) / 100.0)
         } else {
             0.0
         }
-        // Coeficiente pasa-bajos ~135 Hz para conservar bombo y bajo al cancelar voz central
         val lowPassAlpha = (2.0 * PI * 135.0 / currentSampleRate).coerceIn(0.005, 0.25)
 
         val nightComp = masterActive && fx.nightCompressorEnabled
@@ -303,9 +429,15 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
         val frameBytes = channels * 2
         val frameCount = remaining / frameBytes
         var blockDangerHits = 0
+        var blockMinLimiterRatio = 1.0
+        var blockPeakLinear = 0.0
 
         for (frame in 0 until frameCount) {
             smoothedPreampLinear += (targetPreamp - smoothedPreampLinear) * smoothGainSlew
+            smoothedLiveMasterMix += (targetLiveMaster - smoothedLiveMasterMix) * smoothGainSlew
+            smoothedTubeStripMix += (targetTubeStrip - smoothedTubeStripMix) * smoothGainSlew
+            smoothedTubeDrive += (targetTubeDrive - smoothedTubeDrive) * smoothGainSlew
+            smoothedRestorerMix += (targetRestorerMix - smoothedRestorerMix) * smoothGainSlew
 
             if (masterActive) {
                 if (useProFilters) {
@@ -315,6 +447,10 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
                 }
                 bassShelfFilter.stepRamp(true)
                 subShelfFilter.stepRamp(true)
+                warmthLowShelfFilter.stepRamp(true)
+                warmthHighShelfFilter.stepRamp(true)
+                restorerInBandPassFilter.stepRamp(true)
+                restorerHarmonicBandPassFilter.stepRamp(true)
             }
 
             if (channels == 2) {
@@ -331,6 +467,7 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
                         r = r * (1.0 - vocalMix) + pistaSample * vocalMix
                     }
 
+                    // 1) EQ principal (10 bandas / 31 PRO; movido también por las 5 perillas de TUBE-58)
                     if (useProFilters) {
                         for (b in proBandFilters.indices) {
                             l = proBandFilters[b].processSample(0, l)
@@ -346,6 +483,26 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
                     r = bassShelfFilter.processSample(1, r)
                     l = subShelfFilter.processSample(0, l)
                     r = subShelfFilter.processSample(1, r)
+
+                    // 2) Franja RETUMBE · TUBE-58 (Tube saturator cálido + Calidez)
+                    if (smoothedTubeStripMix > 0.002) {
+                        if (smoothedTubeDrive > 0.005) {
+                            l = applyTubeWarmthWaveshaper(l, smoothedTubeDrive * smoothedTubeStripMix)
+                            r = applyTubeWarmthWaveshaper(r, smoothedTubeDrive * smoothedTubeStripMix)
+                        }
+                        l = warmthLowShelfFilter.processSample(0, l)
+                        r = warmthLowShelfFilter.processSample(1, r)
+                        l = warmthHighShelfFilter.processSample(0, l)
+                        r = warmthHighShelfFilter.processSample(1, r)
+                    }
+
+                    // 3) Bass Restorer (Sweep + Wide + Level): refuerza fundamental + armónicos en la zona Sweep
+                    if (smoothedRestorerMix > 0.005) {
+                        val restL = processBassRestorerChannel(0, l, smoothedRestorerMix)
+                        val restR = processBassRestorerChannel(1, r, smoothedRestorerMix)
+                        l += restL
+                        r += restR
+                    }
 
                     if (stereoWidth > 1.01 && vocalMix < 0.5) {
                         val mid = 0.5 * (l + r)
@@ -382,7 +539,15 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
                 l = applyProtectionLimiter(preLimitL, protectSpeakers, safeCap)
                 r = applyProtectionLimiter(preLimitR, protectSpeakers, safeCap)
 
-                feedAnalyzer((l + r) * 0.5)
+                if (abs(preLimitL) > 1e-4 && abs(l) < abs(preLimitL)) {
+                    blockMinLimiterRatio = min(blockMinLimiterRatio, abs(l) / abs(preLimitL))
+                }
+                if (abs(preLimitR) > 1e-4 && abs(r) < abs(preLimitR)) {
+                    blockMinLimiterRatio = min(blockMinLimiterRatio, abs(r) / abs(preLimitR))
+                }
+                val postMono = (l + r) * 0.5
+                blockPeakLinear = max(blockPeakLinear, max(abs(l), abs(r)))
+                feedAnalyzer(postMono)
 
                 outputBuffer.putShort((l * 32767.0).toInt().coerceIn(-32768, 32767).toShort())
                 outputBuffer.putShort((r * 32767.0).toInt().coerceIn(-32768, 32767).toShort())
@@ -402,6 +567,16 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
                         }
                         sIn = bassShelfFilter.processSample(ch, sIn)
                         sIn = subShelfFilter.processSample(ch, sIn)
+                        if (smoothedTubeStripMix > 0.002) {
+                            if (smoothedTubeDrive > 0.005) {
+                                sIn = applyTubeWarmthWaveshaper(sIn, smoothedTubeDrive * smoothedTubeStripMix)
+                            }
+                            sIn = warmthLowShelfFilter.processSample(ch, sIn)
+                            sIn = warmthHighShelfFilter.processSample(ch, sIn)
+                        }
+                        if (smoothedRestorerMix > 0.005) {
+                            sIn += processBassRestorerChannel(ch, sIn, smoothedRestorerMix)
+                        }
                     }
                     val chGain = when (ch) {
                         0 -> leftGain
@@ -411,12 +586,31 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
                     val preLimit = sIn * chGain * smoothedPreampLinear
                     if (abs(preLimit) > 0.96) blockDangerHits++
                     val sOut = applyProtectionLimiter(preLimit, protectSpeakers, safeCap)
+                    if (abs(preLimit) > 1e-4 && abs(sOut) < abs(preLimit)) {
+                        blockMinLimiterRatio = min(blockMinLimiterRatio, abs(sOut) / abs(preLimit))
+                    }
+                    blockPeakLinear = max(blockPeakLinear, abs(sOut))
                     monoAccum += sOut
                     outputBuffer.putShort((sOut * 32767.0).toInt().coerceIn(-32768, 32767).toShort())
                 }
                 feedAnalyzer(monoAccum / channels)
             }
         }
+
+        // Actualiza la reducción real del limitador (LIMITER GR: x,x dB)
+        val rawGrDb = if (blockMinLimiterRatio < 0.999) {
+            (-20.0 * log10(blockMinLimiterRatio.coerceIn(0.05, 1.0))).coerceIn(0.0, 24.0)
+        } else {
+            0.0
+        }
+        smoothedLimiterGrDb = if (rawGrDb > smoothedLimiterGrDb) {
+            rawGrDb * 0.75 + smoothedLimiterGrDb * 0.25
+        } else {
+            smoothedLimiterGrDb * 0.65 + rawGrDb * 0.35
+        }
+        if (smoothedLimiterGrDb < 0.04) smoothedLimiterGrDb = 0.0
+
+        smoothedPeakLinear = max(blockPeakLinear, smoothedPeakLinear * 0.90)
 
         val now = System.currentTimeMillis()
         if (!warnEnabled) {
@@ -441,6 +635,23 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
         outputBuffer.flip()
     }
 
+    /** Saturador armónico cálido tipo válvula con sesgo asimétrico suave (0 = sin efecto). */
+    private fun applyTubeWarmthWaveshaper(sample: Double, driveMix: Double): Double {
+        val drive = 1.0 + driveMix * 2.6
+        val bias = 0.09 * driveMix
+        val norm = 1.0 / max(1.0, tanh(drive) * 1.08)
+        val shaped = (tanh(sample * drive + bias) - tanh(bias)) * norm
+        return sample * (1.0 - driveMix * 0.75) + shaped * (driveMix * 0.75)
+    }
+
+    /** Restaurador armónico de bajos: extrae banda Sweep y suma fundamental + armónico limpio debajo del limitador. */
+    private fun processBassRestorerChannel(channel: Int, sample: Double, levelMix: Double): Double {
+        val fundamental = restorerInBandPassFilter.processSample(channel, sample) * 2.15
+        val harmonicRaw = tanh(fundamental * 2.4) * 0.55 + (fundamental * abs(fundamental)) * 0.25
+        val harmonicClean = restorerHarmonicBandPassFilter.processSample(channel, harmonicRaw) * 1.45
+        return (fundamental * 0.72 + harmonicClean * 0.48) * levelMix
+    }
+
     private fun applyProtectionLimiter(sample: Double, protect: Boolean, safeCap: Double): Double {
         val ceiling = if (protect) min(0.94, safeCap) else safeCap
         val knee = ceiling * 0.80
@@ -461,6 +672,20 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
             if (now - lastSpectrumEmitTimeMs >= 32L) {
                 lastSpectrumEmitTimeMs = now
                 computeAndEmitSpectrum()
+            }
+        }
+
+        liveDecimAccum += sample
+        liveDecimStep++
+        if (liveDecimStep >= liveDecimFactor) {
+            liveDecimWindow[liveDecimWriteIdx] = liveDecimAccum / liveDecimFactor
+            liveDecimWriteIdx = (liveDecimWriteIdx + 1) % liveWindowSize
+            liveDecimAccum = 0.0
+            liveDecimStep = 0
+            liveHopCounter++
+            if (liveHopCounter >= 256) {
+                liveHopCounter = 0
+                computeAndEmitLiveTelemetry()
             }
         }
     }
@@ -492,5 +717,53 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
         }
         _spectrumFlow.value = next
         _bassPunchFlow.value = ((bassAccum / bassBins) * 1.15f).coerceIn(0f, 1f)
+    }
+
+    private fun computeAndEmitLiveTelemetry() {
+        val nextBins = MutableList(liveBinCount) { 0f }
+        val norm = 2.0 / liveWindowSize
+        var bassSum = 0.0
+        var bassMagAccum = 0.0
+        // Bins 0..27 cubren aproximadamente 30..120 Hz dentro del rango logarítmico 30..150 Hz
+        val bassEndBin = 27
+        for (bin in 0 until liveBinCount) {
+            var re = 0.0
+            var im = 0.0
+            val cRow = liveCosTable[bin]
+            val sRow = liveSinTable[bin]
+            for (n in 0 until liveWindowSize) {
+                val sampleIdx = (liveDecimWriteIdx + n) % liveWindowSize
+                val x = liveDecimWindow[sampleIdx]
+                re += x * cRow[n]
+                im -= x * sRow[n]
+            }
+            val mag = sqrt(re * re + im * im) * norm
+            val scaled = (ln(1.0 + mag * 16.0) / 2.45).toFloat().coerceIn(0.02f, 1.0f)
+            val prev = smoothedLiveFft[bin]
+            val smooth = if (scaled > prev) prev * 0.30f + scaled * 0.70f else prev * 0.68f + scaled * 0.32f
+            smoothedLiveFft[bin] = smooth
+            nextBins[bin] = smooth
+            if (bin <= bassEndBin) {
+                bassSum += smooth
+                bassMagAccum += mag
+            }
+        }
+
+        val bassFraction = (bassSum / (bassEndBin + 1)).toFloat().coerceIn(0f, 1f)
+        val bassRms = (bassMagAccum / (bassEndBin + 1)).coerceAtLeast(1e-4)
+        val bassDb = (20.0 * log10(bassRms)).toFloat().coerceIn(-60f, 0f)
+
+        val peakLin = smoothedPeakLinear.coerceAtLeast(1e-4)
+        val peakFraction = smoothedPeakLinear.toFloat().coerceIn(0f, 1f)
+        val peakDb = (20.0 * log10(peakLin)).toFloat().coerceIn(-60f, 0f)
+
+        _liveTelemetryFlow.value = LiveProcessorTelemetry(
+            fftSpectrum30To150Hz = nextBins,
+            bassEnergyFraction = bassFraction,
+            bassEnergyDb = bassDb,
+            peakFraction = peakFraction,
+            peakDb = peakDb,
+            limiterGrDb = smoothedLimiterGrDb.toFloat(),
+        )
     }
 }

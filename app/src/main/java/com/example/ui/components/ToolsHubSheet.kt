@@ -100,6 +100,7 @@ fun ToolsHubSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val audioProTools = listOf(
+        ToolEntry("En vivo (DSP)", Icons.Rounded.Tune, RetumberoRoute.LiveProcessor, "tool_live_processor"),
         ToolEntry("Equipo Chipeo", Icons.Rounded.SpeakerGroup, RetumberoRoute.EquipoMusicologo, "tool_musicologo"),
         ToolEntry("El Bajo vivo", Icons.Rounded.SpeakerGroup, RetumberoRoute.ElBajo, "tool_el_bajo"),
         ToolEntry("Conexión y bajo", Icons.Rounded.BluetoothAudio, RetumberoRoute.SubwooferConnection, "tool_subwoofer"),

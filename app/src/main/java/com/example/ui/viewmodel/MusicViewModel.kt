@@ -26,6 +26,8 @@ import com.example.model.EQ_MIN_DB
 import com.example.model.EqPreset
 import com.example.model.EqualizerState
 import com.example.model.GenreSummary
+import com.example.model.LiveProcessorState
+import com.example.model.LiveProcessorTelemetry
 import com.example.model.LocalVideo
 import com.example.model.MusicAlarmConfig
 import com.example.model.MusicFolder
@@ -129,6 +131,9 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
     private val _settings = MutableStateFlow(AppSettings())
     val appSettings: StateFlow<AppSettings> = _settings.asStateFlow()
 
+    private val _liveProcessorState = MutableStateFlow(LiveProcessorState())
+    val liveProcessorState: StateFlow<LiveProcessorState> = _liveProcessorState.asStateFlow()
+
     val favoriteIds: StateFlow<Set<Long>> = prefs.favoriteIdsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
@@ -182,6 +187,7 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
     val playbackState: StateFlow<PlaybackUiState> = playback.state
     val spectrumBars: StateFlow<FloatArray> = audioProcessor.spectrumFlow
     val bassPunchFlow: StateFlow<Float> = audioProcessor.bassPunchFlow
+    val liveTelemetry: StateFlow<LiveProcessorTelemetry> = audioProcessor.liveTelemetryFlow
     val dangerousLevelAlert: StateFlow<Boolean> = audioProcessor.dangerousLevelFlow
     val isAlarmRinging: StateFlow<Boolean> = container.musicAlarmScheduler.isRinging
     val isPocketLocked: StateFlow<Boolean> = container.proximityGestureManager.isPocketLocked
@@ -283,6 +289,7 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
             baseManualEqSnapshot = _eqState.value
             _fxState.value = prefs.soundEffectsFlow.first()
             _settings.value = prefs.settingsFlow.first()
+            _liveProcessorState.value = prefs.liveProcessorStateFlow.first()
             syncDspAndPlayback()
             syncHardwareMonitorsWithState()
         }
@@ -698,6 +705,7 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
             baseManualEqSnapshot = _eqState.value
             _fxState.value = SoundEffectsState()
             _settings.value = AppSettings()
+            _liveProcessorState.value = LiveProcessorState()
             playback.cancelSleepTimer()
             syncDspAndPlayback()
             syncHardwareMonitorsWithState()
@@ -799,9 +807,16 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
         viewModelScope.launch { prefs.saveSettings(next) }
     }
 
+    internal fun updateLiveProcessorState(next: LiveProcessorState) {
+        _liveProcessorState.value = next
+        syncDspAndPlayback()
+        viewModelScope.launch { prefs.saveLiveProcessor(next) }
+    }
+
     internal fun syncDspAndPlayback() {
         val s = _settings.value
         effectsManager.applyStates(_eqState.value, _fxState.value, s)
+        audioProcessor.updateLiveProcessor(_liveProcessorState.value)
         playback.updatePlaybackSettings(
             crossfadeSec = s.crossfadeSeconds,
             gapless = s.gaplessPlayback,

@@ -159,4 +159,8 @@ sealed interface RetumberoRoute {
 
     @Serializable
     data object ElBajo : RetumberoRoute
+
+    // --- Prompt 8 (Pantalla 55) ---
+    @Serializable
+    data object LiveProcessor : RetumberoRoute
 }
