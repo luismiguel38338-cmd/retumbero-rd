@@ -15,6 +15,7 @@ import android.provider.OpenableColumns
 import com.example.model.Album
 import com.example.model.Artist
 import com.example.model.DuplicateGroup
+import com.example.model.GenreSummary
 import com.example.model.LocalVideo
 import com.example.model.MusicFolder
 import com.example.model.SortOption
@@ -57,11 +58,15 @@ class MediaStoreRepository(private val context: Context) {
             projectionList.add(MediaStore.Audio.Media.GENRE)
         }
 
+        val genreLookup = loadAudioGenreMap(resolver)
         val selection = "${MediaStore.Audio.Media.DURATION} > 0"
         val sortOrder = when (sortOption) {
             SortOption.TITLE -> "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
             SortOption.ARTIST -> "${MediaStore.Audio.Media.ARTIST} COLLATE NOCASE ASC, ${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
             SortOption.ALBUM -> "${MediaStore.Audio.Media.ALBUM} COLLATE NOCASE ASC, ${MediaStore.Audio.Media.TRACK} ASC"
+            SortOption.DATE_NEWEST -> "${MediaStore.Audio.Media.DATE_ADDED} DESC, ${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
+            SortOption.DURATION -> "${MediaStore.Audio.Media.DURATION} DESC"
+            SortOption.SIZE_DESC -> "${MediaStore.Audio.Media.SIZE} DESC"
         }
 
         runCatching {
@@ -114,7 +119,8 @@ class MediaStoreRepository(private val context: Context) {
                     val dateAdded = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
                     val sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
                     val yearVal = if (yearCol >= 0) cursor.getInt(yearCol).takeIf { it > 1900 }?.toString().orEmpty() else ""
-                    val genreVal = if (genreCol >= 0) cursor.getString(genreCol).orEmpty() else ""
+                    val rawGenre = if (genreCol >= 0) cursor.getString(genreCol).orEmpty() else ""
+                    val genreVal = normalizeGenreLabel(rawGenre.ifBlank { genreLookup[id].orEmpty() })
 
                     val relPath = when {
                         relPathCol >= 0 -> cursor.getString(relPathCol)
@@ -482,6 +488,93 @@ class MediaStoreRepository(private val context: Context) {
                 )
             }
             .sortedBy { it.name.lowercase() }
+    }
+
+    /** Agrupa las canciones locales por género no vacío para la pantalla Explora por género. */
+    fun groupGenres(tracks: List<Track>): List<GenreSummary> {
+        return tracks.groupBy { resolveEffectiveGenre(it) }
+            .filterValues { it.isNotEmpty() }
+            .map { (genreName, list) ->
+                GenreSummary(
+                    name = genreName,
+                    trackCount = list.size,
+                    sampleArtUri = list.firstNotNullOfOrNull { it.albumArtUri },
+                )
+            }
+            .sortedByDescending { it.trackCount }
+    }
+
+    fun resolveEffectiveGenre(track: Track): String {
+        val raw = normalizeGenreLabel(track.genre)
+        if (raw.isNotBlank()) return raw
+        val haystack = "${track.folderName} ${track.album} ${track.title} ${track.artist}".lowercase()
+        return when {
+            haystack.contains("bachata") -> "Bachata"
+            haystack.contains("merengue") -> "Merengue"
+            haystack.contains("dembow") -> "Dembow"
+            haystack.contains("salsa") -> "Salsa"
+            haystack.contains("reggaeton") || haystack.contains("reggaetón") || haystack.contains("urbano") -> "Urbano"
+            haystack.contains("balada") -> "Balada"
+            haystack.contains("electronic") || haystack.contains("house") || haystack.contains("edm") -> "Electrónica"
+            haystack.contains("rock") -> "Rock"
+            haystack.contains("hip hop") || haystack.contains("rap") -> "Hip Hop"
+            else -> "Sin género"
+        }
+    }
+
+    private fun loadAudioGenreMap(resolver: ContentResolver): Map<Long, String> {
+        val map = mutableMapOf<Long, String>()
+        runCatching {
+            val genresUri = MediaStore.Audio.Genres.EXTERNAL_CONTENT_URI
+            resolver.query(
+                genresUri,
+                arrayOf(MediaStore.Audio.Genres._ID, MediaStore.Audio.Genres.NAME),
+                null,
+                null,
+                null,
+            )?.use { gc ->
+                val gidCol = gc.getColumnIndex(MediaStore.Audio.Genres._ID)
+                val gnameCol = gc.getColumnIndex(MediaStore.Audio.Genres.NAME)
+                if (gidCol < 0 || gnameCol < 0) return@use
+                while (gc.moveToNext()) {
+                    val gid = gc.getLong(gidCol)
+                    val gname = gc.getString(gnameCol)?.trim().orEmpty()
+                    if (gname.isBlank() || gname.startsWith("<")) continue
+                    val membersUri = MediaStore.Audio.Genres.Members.getContentUri("external", gid)
+                    resolver.query(
+                        membersUri,
+                        arrayOf(MediaStore.Audio.Genres.Members.AUDIO_ID),
+                        null,
+                        null,
+                        null,
+                    )?.use { mc ->
+                        val aidCol = mc.getColumnIndex(MediaStore.Audio.Genres.Members.AUDIO_ID)
+                        if (aidCol >= 0) {
+                            while (mc.moveToNext()) {
+                                val audioId = mc.getLong(aidCol)
+                                if (!map.containsKey(audioId)) map[audioId] = gname
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return map
+    }
+
+    private fun normalizeGenreLabel(raw: String): String {
+        val clean = raw.trim()
+        if (clean.isBlank() || clean.equals("<unknown>", ignoreCase = true)) return ""
+        return when {
+            clean.contains("bachata", ignoreCase = true) -> "Bachata"
+            clean.contains("merengue", ignoreCase = true) -> "Merengue"
+            clean.contains("dembow", ignoreCase = true) -> "Dembow"
+            clean.contains("salsa", ignoreCase = true) -> "Salsa"
+            clean.contains("reggaet", ignoreCase = true) || clean.contains("urban", ignoreCase = true) -> "Urbano"
+            clean.contains("balad", ignoreCase = true) || clean.contains("bolero", ignoreCase = true) -> "Balada"
+            clean.contains("electr", ignoreCase = true) || clean.contains("house", ignoreCase = true) -> "Electrónica"
+            else -> clean.replaceFirstChar { it.uppercaseChar() }
+        }
     }
 
     private fun normalizeFolderPath(raw: String?): String {

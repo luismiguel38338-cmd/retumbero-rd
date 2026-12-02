@@ -98,4 +98,65 @@ sealed interface RetumberoRoute {
 
     @Serializable
     data object AlarmRinging : RetumberoRoute
+
+    // --- Nuevas rutas Prompt 7 (Pantallas 33–54) ---
+    @Serializable
+    data object EquipoMusicologo : RetumberoRoute
+
+    @Serializable
+    data object EqPerSong : RetumberoRoute
+
+    @Serializable
+    data object VoiceSearch : RetumberoRoute
+
+    @Serializable
+    data object TouchlessControl : RetumberoRoute
+
+    @Serializable
+    data object RtaAnalyzer : RetumberoRoute
+
+    @Serializable
+    data object LiveMic : RetumberoRoute
+
+    @Serializable
+    data object VocalRemover : RetumberoRoute
+
+    @Serializable
+    data object GenresExplore : RetumberoRoute
+
+    @Serializable
+    data object AbRepeat : RetumberoRoute
+
+    @Serializable
+    data object WidgetGuide : RetumberoRoute
+
+    @Serializable
+    data object AutoGenreEq : RetumberoRoute
+
+    @Serializable
+    data object SleepTimer : RetumberoRoute
+
+    @Serializable
+    data object DisconnectPause : RetumberoRoute
+
+    @Serializable
+    data object NewSongsScan : RetumberoRoute
+
+    @Serializable
+    data object VolumeMemory : RetumberoRoute
+
+    @Serializable
+    data class SongCutter(val trackId: Long? = null) : RetumberoRoute
+
+    @Serializable
+    data object SortLibrary : RetumberoRoute
+
+    @Serializable
+    data object HeadsetButtons : RetumberoRoute
+
+    @Serializable
+    data object PocketMode : RetumberoRoute
+
+    @Serializable
+    data object ElBajo : RetumberoRoute
 }

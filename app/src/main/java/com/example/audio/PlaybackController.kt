@@ -11,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.example.data.MediaStoreRepository
+import com.example.model.AbLoopState
 import com.example.model.RepeatModeState
 import com.example.model.Track
 import com.google.common.util.concurrent.ListenableFuture
@@ -38,8 +39,11 @@ data class PlaybackUiState(
     val currentIndex: Int = -1,
     val volumeFraction: Float = 0.72f,
     val sleepTimerRemainingSec: Int = 0,
+    val sleepTimerTotalSec: Int = 0,
+    val sleepTimerEndOfTrack: Boolean = false,
     val playbackSpeed: Float = 1.0f,
     val pitchSemitones: Int = 0,
+    val abLoop: AbLoopState = AbLoopState(),
 )
 
 class PlaybackController(
@@ -61,12 +65,15 @@ class PlaybackController(
     private var gaplessEnabled: Boolean = true
     private var safeVolumeLimitPct: Int = 90
     private var lastLoadedArtTrackId: Long? = null
+    private var lastAbJumpTimestampMs: Long = 0L
 
     private var speedVal: Float = 1.0f
     private var pitchSemi: Int = 0
+    private var preSleepFadeVolume: Float? = null
 
     var onTrackStartedCallback: ((Track) -> Unit)? = null
     var onSaveResumeCallback: ((Track, Long, Long) -> Unit)? = null
+    var onWidgetSyncCallback: ((Track?, Boolean) -> Unit)? = null
 
     private val _state = MutableStateFlow(
         PlaybackUiState(volumeFraction = readSystemVolumeFraction())
@@ -76,6 +83,7 @@ class PlaybackController(
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.update { it.copy(isPlaying = isPlaying) }
+            onWidgetSyncCallback?.invoke(_state.value.currentTrack, isPlaying)
             if (isPlaying) {
                 startProgressLoop()
             } else {
@@ -89,13 +97,26 @@ class PlaybackController(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val wasEndOfTrackSleep = _state.value.sleepTimerEndOfTrack &&
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+            clearAbLoop()
             syncCurrentTrackFromPlayer()
             refreshArtworkForNotification()
-            _state.value.currentTrack?.let { onTrackStartedCallback?.invoke(it) }
+            if (wasEndOfTrackSleep) {
+                // Pausa al terminar la canción cuando está activo ese modo del temporizador
+                mediaController?.pause()
+                finishSleepTimerAndRestore()
+            } else {
+                _state.value.currentTrack?.let { onTrackStartedCallback?.invoke(it) }
+            }
+            onWidgetSyncCallback?.invoke(_state.value.currentTrack, mediaController?.isPlaying == true)
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             syncCurrentTrackFromPlayer()
+            if (playbackState == Player.STATE_ENDED && _state.value.sleepTimerEndOfTrack) {
+                finishSleepTimerAndRestore()
+            }
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -131,6 +152,7 @@ class PlaybackController(
                     if (controller.isPlaying) {
                         startProgressLoop()
                     }
+                    onWidgetSyncCallback?.invoke(_state.value.currentTrack, controller.isPlaying)
                 }
             },
             ContextCompat.getMainExecutor(context),
@@ -193,6 +215,7 @@ class PlaybackController(
                 )
             }
             refreshArtworkForNotification()
+            onWidgetSyncCallback?.invoke(tracks[startIndex], false)
         } else {
             _state.update {
                 it.copy(
@@ -212,12 +235,14 @@ class PlaybackController(
         _state.update { it.copy(currentTrack = fresh, queue = updatedTracks) }
         lastLoadedArtTrackId = null
         refreshArtworkForNotification()
+        onWidgetSyncCallback?.invoke(fresh, _state.value.isPlaying)
     }
 
     fun playTrackList(tracks: List<Track>, startIndex: Int, startPositionMs: Long = 0L) {
         if (tracks.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
         activeTracks = tracks
+        clearAbLoop()
 
         val controller = mediaController
         if (controller == null) {
@@ -250,6 +275,7 @@ class PlaybackController(
             )
         }
         onTrackStartedCallback?.invoke(tracks[safeIndex])
+        onWidgetSyncCallback?.invoke(tracks[safeIndex], true)
         refreshArtworkForNotification()
     }
 
@@ -298,8 +324,17 @@ class PlaybackController(
         }
     }
 
+    fun resumeIfPaused() {
+        val controller = mediaController ?: return
+        if (!controller.isPlaying && controller.mediaItemCount > 0) {
+            if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
+            controller.play()
+        }
+    }
+
     fun next() {
         val controller = mediaController ?: return
+        clearAbLoop()
         if (controller.hasNextMediaItem()) {
             controller.seekToNextMediaItem()
             if (!controller.isPlaying) controller.play()
@@ -310,6 +345,7 @@ class PlaybackController(
 
     fun previous() {
         val controller = mediaController ?: return
+        clearAbLoop()
         if (controller.currentPosition > 3500L) {
             controller.seekTo(0L)
         } else if (controller.hasPreviousMediaItem()) {
@@ -324,6 +360,36 @@ class PlaybackController(
         val controller = mediaController ?: return
         controller.seekTo(positionMs.coerceAtLeast(0L))
         _state.update { it.copy(positionMs = positionMs.coerceAtLeast(0L)) }
+    }
+
+    // --- Repetir A–B ---
+    fun markAbPointA(customMs: Long? = null) {
+        val dur = _state.value.durationMs.coerceAtLeast(1000L)
+        val a = (customMs ?: _state.value.positionMs).coerceIn(0L, (dur - 600L).coerceAtLeast(0L))
+        val curB = _state.value.abLoop.endMs
+        val validB = if (curB != null && curB > a + 500L) curB else null
+        _state.update { it.copy(abLoop = AbLoopState(startMs = a, endMs = validB, repeatCount = 0)) }
+    }
+
+    fun markAbPointB(customMs: Long? = null) {
+        val dur = _state.value.durationMs.coerceAtLeast(1000L)
+        val curA = _state.value.abLoop.startMs ?: 0L
+        val rawB = (customMs ?: _state.value.positionMs).coerceIn(0L, dur)
+        val safeB = rawB.coerceAtLeast((curA + 800L).coerceAtMost(dur))
+        _state.update {
+            it.copy(abLoop = AbLoopState(startMs = curA, endMs = safeB, repeatCount = 0))
+        }
+    }
+
+    fun setAbPoints(startMs: Long, endMs: Long) {
+        val dur = _state.value.durationMs.coerceAtLeast(1000L)
+        val a = startMs.coerceIn(0L, (dur - 600L).coerceAtLeast(0L))
+        val b = endMs.coerceIn(a + 500L, dur)
+        _state.update { it.copy(abLoop = AbLoopState(startMs = a, endMs = b, repeatCount = 0)) }
+    }
+
+    fun clearAbLoop() {
+        _state.update { it.copy(abLoop = AbLoopState()) }
     }
 
     fun toggleShuffle() {
@@ -355,30 +421,89 @@ class PlaybackController(
         _state.update { it.copy(volumeFraction = readSystemVolumeFraction()) }
     }
 
-    fun startSleepTimer(minutes: Int) {
+    fun startSleepTimer(
+        minutes: Int,
+        endOfTrack: Boolean = false,
+        fadeOutVolume: Boolean = true,
+    ) {
         sleepTimerJob?.cancel()
+        audioProcessor.setFadeGain(1f)
+        preSleepFadeVolume = readSystemVolumeFraction()
+
+        if (endOfTrack) {
+            _state.update {
+                it.copy(
+                    sleepTimerRemainingSec = 0,
+                    sleepTimerTotalSec = 0,
+                    sleepTimerEndOfTrack = true,
+                )
+            }
+            return
+        }
         if (minutes <= 0) {
-            _state.update { it.copy(sleepTimerRemainingSec = 0) }
-            audioProcessor.setFadeGain(1f)
+            _state.update {
+                it.copy(
+                    sleepTimerRemainingSec = 0,
+                    sleepTimerTotalSec = 0,
+                    sleepTimerEndOfTrack = false,
+                )
+            }
             return
         }
         val totalSeconds = minutes * 60
-        _state.update { it.copy(sleepTimerRemainingSec = totalSeconds) }
+        _state.update {
+            it.copy(
+                sleepTimerRemainingSec = totalSeconds,
+                sleepTimerTotalSec = totalSeconds,
+                sleepTimerEndOfTrack = false,
+            )
+        }
         sleepTimerJob = scope.launch {
             var remaining = totalSeconds
             while (remaining > 0 && isActive) {
                 delay(1000L)
                 remaining--
                 _state.update { it.copy(sleepTimerRemainingSec = remaining) }
-                if (remaining in 1..3) {
+                if (fadeOutVolume && remaining in 1..60) {
+                    val fadeWindow = minOf(60, totalSeconds).toFloat().coerceAtLeast(1f)
+                    audioProcessor.setFadeGain((remaining / fadeWindow).coerceIn(0.05f, 1f))
+                } else if (!fadeOutVolume && remaining in 1..3) {
                     audioProcessor.setFadeGain(remaining / 3f)
                 }
             }
             if (isActive) {
                 mediaController?.pause()
-                audioProcessor.setFadeGain(1f)
-                _state.update { it.copy(sleepTimerRemainingSec = 0) }
+                finishSleepTimerAndRestore()
             }
+        }
+    }
+
+    fun cancelSleepTimer() {
+        sleepTimerJob?.cancel()
+        audioProcessor.setFadeGain(1f)
+        preSleepFadeVolume = null
+        _state.update {
+            it.copy(
+                sleepTimerRemainingSec = 0,
+                sleepTimerTotalSec = 0,
+                sleepTimerEndOfTrack = false,
+            )
+        }
+    }
+
+    private fun finishSleepTimerAndRestore() {
+        audioProcessor.setFadeGain(1f)
+        preSleepFadeVolume?.let { origVol ->
+            // Restaura el volumen del sistema original después de pausar
+            setVolumeFraction(origVol)
+            preSleepFadeVolume = null
+        }
+        _state.update {
+            it.copy(
+                sleepTimerRemainingSec = 0,
+                sleepTimerTotalSec = 0,
+                sleepTimerEndOfTrack = false,
+            )
         }
     }
 
@@ -394,25 +519,42 @@ class PlaybackController(
                         ?: _state.value.currentTrack?.durationMs
                         ?: 0L
 
-                    val cfMs = crossfadeSeconds * 1000L
-                    if (cfMs > 0L && dur > cfMs * 2L && controller.isPlaying) {
-                        val fadeGain = when {
-                            pos < cfMs -> (pos.toFloat() / cfMs.toFloat()).coerceIn(0.15f, 1f)
-                            dur - pos < cfMs -> ((dur - pos).toFloat() / cfMs.toFloat()).coerceIn(0.15f, 1f)
-                            else -> 1f
+                    // Verifica bucle A-B durante reproducción
+                    val ab = _state.value.abLoop
+                    val nowMs = System.currentTimeMillis()
+                    if (ab.isActive && controller.isPlaying && pos >= ab.endMs!! && (nowMs - lastAbJumpTimestampMs) > 400L) {
+                        lastAbJumpTimestampMs = nowMs
+                        controller.seekTo(ab.startMs!!)
+                        _state.update {
+                            it.copy(
+                                positionMs = ab.startMs,
+                                abLoop = ab.copy(repeatCount = ab.repeatCount + 1),
+                            )
                         }
-                        audioProcessor.setFadeGain(fadeGain)
                     } else {
-                        audioProcessor.setFadeGain(1f)
-                    }
+                        val timerFadeSec = _state.value.sleepTimerRemainingSec
+                        if (timerFadeSec !in 1..60) {
+                            val cfMs = crossfadeSeconds * 1000L
+                            if (cfMs > 0L && dur > cfMs * 2L && controller.isPlaying) {
+                                val fadeGain = when {
+                                    pos < cfMs -> (pos.toFloat() / cfMs.toFloat()).coerceIn(0.15f, 1f)
+                                    dur - pos < cfMs -> ((dur - pos).toFloat() / cfMs.toFloat()).coerceIn(0.15f, 1f)
+                                    else -> 1f
+                                }
+                                audioProcessor.setFadeGain(fadeGain)
+                            } else {
+                                audioProcessor.setFadeGain(1f)
+                            }
+                        }
 
-                    _state.update {
-                        it.copy(
-                            positionMs = pos,
-                            durationMs = dur,
-                            isPlaying = controller.isPlaying,
-                            volumeFraction = readSystemVolumeFraction(),
-                        )
+                        _state.update {
+                            it.copy(
+                                positionMs = pos,
+                                durationMs = dur,
+                                isPlaying = controller.isPlaying,
+                                volumeFraction = readSystemVolumeFraction(),
+                            )
+                        }
                     }
 
                     tickCount++
@@ -426,7 +568,7 @@ class PlaybackController(
                 } else {
                     break
                 }
-                delay(200L)
+                delay(180L)
             }
         }
     }

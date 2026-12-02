@@ -87,6 +87,35 @@
             android:name=".audio.AlarmReceiver"
             android:exported="false" />
 
+        <!-- Widgets de pantalla de inicio (grande 4x2 y compacto 4x1) -->
+        <receiver
+            android:name=".widget.RetumberoLargeWidgetProvider"
+            android:exported="true"
+            android:label="RETUMBERO RD (Completo)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.lmproduce.retumberord.WIDGET_PLAY_PAUSE" />
+                <action android:name="com.lmproduce.retumberord.WIDGET_PREV" />
+                <action android:name="com.lmproduce.retumberord.WIDGET_NEXT" />
+                <action android:name="com.lmproduce.retumberord.WIDGET_RETUMBE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_large_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.RetumberoCompactWidgetProvider"
+            android:exported="true"
+            android:label="RETUMBERO RD (Compacto)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_compact_info" />
+        </receiver>
+
         <!-- FileProvider para compartir grabaciones y copias locales -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -69,74 +69,140 @@ import com.example.ui.components.BottomNavTab
 import com.example.ui.components.RetumberoBottomBar
 import com.example.ui.components.ToolsHubSheet
 import com.example.ui.navigation.RetumberoRoute
+import com.example.ui.screens.AbRepeatScreen
 import com.example.ui.screens.AlarmRingingScreen
 import com.example.ui.screens.AndroidAutoScreen
 import com.example.ui.screens.AutoCoverArtScreen
+import com.example.ui.screens.AutoGenreEqScreen
 import com.example.ui.screens.BackupRestoreScreen
 import com.example.ui.screens.CarModeScreen
 import com.example.ui.screens.CastToTvScreen
 import com.example.ui.screens.ConverterScreen
+import com.example.ui.screens.DisconnectPauseScreen
 import com.example.ui.screens.DuplicateCleanerScreen
 import com.example.ui.screens.EditTrackScreen
 import com.example.ui.screens.EffectsScreen
+import com.example.ui.screens.ElBajoScreen
+import com.example.ui.screens.EqPerSongScreen
 import com.example.ui.screens.EqualizerScreen
+import com.example.ui.screens.EquipoMusicologoScreen
 import com.example.ui.screens.EvenVolumeScreen
 import com.example.ui.screens.FloatingPlayerScreen
 import com.example.ui.screens.FoldersScreen
+import com.example.ui.screens.GenresExploreScreen
+import com.example.ui.screens.HeadsetButtonsScreen
 import com.example.ui.screens.HiddenFoldersScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LibraryScreen
+import com.example.ui.screens.LiveMicScreen
 import com.example.ui.screens.MusicAlarmScreen
+import com.example.ui.screens.NewSongsScanScreen
 import com.example.ui.screens.PartyModeScreen
 import com.example.ui.screens.PlayerScreen
+import com.example.ui.screens.PocketLockOverlay
+import com.example.ui.screens.PocketModeScreen
 import com.example.ui.screens.ResumeListeningScreen
 import com.example.ui.screens.RingtoneMakerScreen
+import com.example.ui.screens.RtaAnalyzerScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ShakeToSkipScreen
 import com.example.ui.screens.ShareTrackScreen
+import com.example.ui.screens.SleepTimerScreen
+import com.example.ui.screens.SongCutterScreen
+import com.example.ui.screens.SortLibraryScreen
 import com.example.ui.screens.SpeakerTestScreen
 import com.example.ui.screens.SpeedPitchScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.SubwooferConnectionScreen
+import com.example.ui.screens.TouchlessControlScreen
 import com.example.ui.screens.TutorialOverlay
 import com.example.ui.screens.VideosScreen
+import com.example.ui.screens.VocalRemoverScreen
 import com.example.ui.screens.VoiceRecorderScreen
+import com.example.ui.screens.VoiceSearchScreen
+import com.example.ui.screens.VolumeMemoryScreen
+import com.example.ui.screens.WidgetGuideScreen
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.RetumberoTheme
 import com.example.ui.viewmodel.MusicViewModel
+import com.example.ui.viewmodel.acknowledgeAllNewSongs
+import com.example.ui.viewmodel.activateSleepTimer
 import com.example.ui.viewmodel.activeAudioSummary
 import com.example.ui.viewmodel.addPickedVideoUri
 import com.example.ui.viewmodel.analyzeAllTracksReplayGain
+import com.example.ui.viewmodel.applyRtaSuggestionToEqualizer
 import com.example.ui.viewmodel.audioOutputs
 import com.example.ui.viewmodel.buildDuplicateDeleteIntent
 import com.example.ui.viewmodel.canScheduleExactAlarms
+import com.example.ui.viewmodel.cancelSleepTimerNow
+import com.example.ui.viewmodel.clearAbLoop
+import com.example.ui.viewmodel.clearAllSavedTrackEq
 import com.example.ui.viewmodel.clearConvertStatus
 import com.example.ui.viewmodel.convertTrackOffline
 import com.example.ui.viewmodel.deleteDuplicatesLegacy
 import com.example.ui.viewmodel.deleteVoiceRecording
+import com.example.ui.viewmodel.dismissPocketLock
 import com.example.ui.viewmodel.estimateConvertSizeMb
 import com.example.ui.viewmodel.exportBackupToUri
+import com.example.ui.viewmodel.extractCutterWaveform
+import com.example.ui.viewmodel.hasProximitySensor
 import com.example.ui.viewmodel.isNetworkAvailable
+import com.example.ui.viewmodel.liveMicActive
+import com.example.ui.viewmodel.liveMicHowlingWarning
+import com.example.ui.viewmodel.markAbPointA
+import com.example.ui.viewmodel.markAbPointB
 import com.example.ui.viewmodel.openBluetoothSettings
 import com.example.ui.viewmodel.openCastSettings
 import com.example.ui.viewmodel.playVoiceRecording
 import com.example.ui.viewmodel.refreshLocalVideos
 import com.example.ui.viewmodel.refreshTvRoutes
+import com.example.ui.viewmodel.removeSavedTrackEq
+import com.example.ui.viewmodel.resolveTrackGenreLabel
 import com.example.ui.viewmodel.restoreBackupFromUri
 import com.example.ui.viewmodel.resumeTrackFromProgress
+import com.example.ui.viewmodel.rtaState
+import com.example.ui.viewmodel.saveCurrentEqForTrack
 import com.example.ui.viewmodel.saveEditedTrack
 import com.example.ui.viewmodel.saveMusicAlarm
 import com.example.ui.viewmodel.searchMissingCovers
 import com.example.ui.viewmodel.selectTvRoute
+import com.example.ui.viewmodel.setAutoGenreEqEnabled
+import com.example.ui.viewmodel.setAutoScanNewSongs
+import com.example.ui.viewmodel.setEqProMode
+import com.example.ui.viewmodel.setGenreFilter
+import com.example.ui.viewmodel.setGenrePresetMapping
+import com.example.ui.viewmodel.setHeadsetMultiTapEnabled
+import com.example.ui.viewmodel.setLiveMicEcho
+import com.example.ui.viewmodel.setLiveMicReverb
+import com.example.ui.viewmodel.setLiveMicVolume
+import com.example.ui.viewmodel.setOutputVolumePreset
+import com.example.ui.viewmodel.setPauseOnBluetoothDisconnect
+import com.example.ui.viewmodel.setPauseOnWiredUnplug
+import com.example.ui.viewmodel.setPerSongEqEnabled
+import com.example.ui.viewmodel.setPocketModeEnabled
+import com.example.ui.viewmodel.setRememberVolumePerOutput
+import com.example.ui.viewmodel.setResumeOnReconnect
+import com.example.ui.viewmodel.setTouchlessNextEnabled
+import com.example.ui.viewmodel.setTouchlessPrevEnabled
+import com.example.ui.viewmodel.setTouchlessSensitivity
+import com.example.ui.viewmodel.setVocalRemoverEnabled
+import com.example.ui.viewmodel.setVocalRemoverPercent
 import com.example.ui.viewmodel.snoozeRingingAlarm
+import com.example.ui.viewmodel.startRtaAnalyzer
 import com.example.ui.viewmodel.startTvDiscovery
 import com.example.ui.viewmodel.startVoiceRecording
+import com.example.ui.viewmodel.stopLiveMic
 import com.example.ui.viewmodel.stopRingingAlarm
+import com.example.ui.viewmodel.stopRtaAnalyzer
 import com.example.ui.viewmodel.stopTvDiscovery
 import com.example.ui.viewmodel.stopVoiceRecordingAndSave
 import com.example.ui.viewmodel.toggleHiddenFolder
+import com.example.ui.viewmodel.toggleLiveMic
+import com.example.ui.viewmodel.trimSongAndSaveNewFile
 import com.example.ui.viewmodel.tvDevices
+import com.example.ui.viewmodel.updateMiniEqMacroBand
+import com.example.ui.viewmodel.updateProEqBand
 import com.example.ui.viewmodel.voiceElapsedMs
 import com.example.ui.viewmodel.voiceIsRecording
 import com.example.ui.viewmodel.voiceWaveformBars
@@ -347,6 +413,22 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
     val audioOutputs by viewModel.audioOutputs.collectAsStateWithLifecycle()
     val activeAudioSummary by viewModel.activeAudioSummary.collectAsStateWithLifecycle()
 
+    // Estados Prompt 7 (Pantallas 33–54)
+    val genres by viewModel.genres.collectAsStateWithLifecycle()
+    val newTracksList by viewModel.newTracksList.collectAsStateWithLifecycle()
+    val bassPunch by viewModel.bassPunchFlow.collectAsStateWithLifecycle()
+    val perTrackEqMap by viewModel.perTrackEqMap.collectAsStateWithLifecycle()
+    val genrePresetMap by viewModel.genrePresetMap.collectAsStateWithLifecycle()
+    val outputVolumeMap by viewModel.outputVolumeMap.collectAsStateWithLifecycle()
+    val activeAutoEqReason by viewModel.activeAutoEqReason.collectAsStateWithLifecycle()
+    val activeAudioRoute by viewModel.activeAudioRoute.collectAsStateWithLifecycle()
+    val isPocketLocked by viewModel.isPocketLocked.collectAsStateWithLifecycle()
+    val proximityNear by viewModel.proximityNear.collectAsStateWithLifecycle()
+    val lastScanTimestampMs by viewModel.lastScanTimestampMs.collectAsStateWithLifecycle()
+    val rtaState by viewModel.rtaState.collectAsStateWithLifecycle()
+    val liveMicActive by viewModel.liveMicActive.collectAsStateWithLifecycle()
+    val liveMicHowlingWarning by viewModel.liveMicHowlingWarning.collectAsStateWithLifecycle()
+
     var showToolsHubSheet by remember { mutableStateOf(false) }
 
     fun navigateTopLevel(route: RetumberoRoute) {
@@ -405,6 +487,8 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             onEqClick = viewModel::cycleEqPresetFromStereo,
                             onOpenLocalAudioFile = viewModel::openExternalAudioUri,
                             onSrcClick = viewModel::cycleSourceModeFromStereo,
+                            onBandClick = { viewModel.setEqProMode(!eqState.isProMode) },
+                            onModeClick = viewModel::toggleRetumbeMode,
                             onPlayPauseClick = viewModel::togglePlayPause,
                             onPreviousClick = viewModel::previousTrack,
                             onNextClick = viewModel::nextTrack,
@@ -472,6 +556,12 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             onNavigateCastToTv = { navController.navigate(RetumberoRoute.CastToTv) },
                             onNavigateFloatingPlayer = { navController.navigate(RetumberoRoute.FloatingPlayer) },
                             onNavigateSettings = { navController.navigate(RetumberoRoute.Settings) },
+                            equalizerState = eqState,
+                            onMiniEqBandChange = viewModel::updateMiniEqMacroBand,
+                            onSelectEqPreset = viewModel::selectEqPreset,
+                            onNavigateAbRepeat = { navController.navigate(RetumberoRoute.AbRepeat) },
+                            onNavigateVocalRemover = { navController.navigate(RetumberoRoute.VocalRemover) },
+                            onNavigateSongCutter = { tid -> navController.navigate(RetumberoRoute.SongCutter(tid)) },
                         )
                     }
 
@@ -483,6 +573,12 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             onBandChange = viewModel::updateEqBand,
                             onBassBoostChange = viewModel::setEqBassBoostKnob,
                             onVirtualizerChange = viewModel::setEqVirtualizerKnob,
+                            activeAutoEqReason = activeAutoEqReason,
+                            onToggleProMode = viewModel::setEqProMode,
+                            onProBandChange = viewModel::updateProEqBand,
+                            onOpenEqPerSong = { navController.navigate(RetumberoRoute.EqPerSong) },
+                            onOpenAutoGenreEq = { navController.navigate(RetumberoRoute.AutoGenreEq) },
+                            onOpenRtaAnalyzer = { navController.navigate(RetumberoRoute.RtaAnalyzer) },
                         )
                     }
 
@@ -507,17 +603,22 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
 
                     composable<RetumberoRoute.Library> { entry ->
                         val args = entry.toRoute<RetumberoRoute.Library>()
+                        val newIds = remember(newTracksList) { newTracksList.map { it.id }.toSet() }
                         LibraryScreen(
                             focusSearchOnStart = args.focusSearch,
                             searchQuery = searchQuery,
+                            activeGenreFilter = settings.genreFilter,
                             tracks = filteredLibraryTracks,
                             allTracks = allTracks,
+                            newTrackIds = newIds,
                             albums = albums,
                             artists = artists,
+                            genres = genres,
                             playlists = playlists,
                             favoriteIds = favoriteIds,
                             playbackState = playbackState,
                             onSearchQueryChange = viewModel::updateSearchQuery,
+                            onClearGenreFilter = { viewModel.setGenreFilter("Todas") },
                             onPlayTrack = viewModel::playTrack,
                             onPlayNextInQueue = viewModel::playNextInQueue,
                             onToggleFavorite = viewModel::toggleFavorite,
@@ -527,20 +628,18 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             onDeletePlaylist = viewModel::deletePlaylist,
                             onPlayPauseClick = viewModel::togglePlayPause,
                             onOpenPlayer = { navController.navigate(RetumberoRoute.Player) },
-                            onOpenEqualizer = { navigateTopLevel(RetumberoRoute.Equalizer) },
-                            onOpenPartyMode = { navController.navigate(RetumberoRoute.PartyMode) },
-                            onOpenSpeakerTest = { navController.navigate(RetumberoRoute.SpeakerTest) },
+                            onOpenVoiceSearch = { navController.navigate(RetumberoRoute.VoiceSearch) },
+                            onOpenSortLibrary = { navController.navigate(RetumberoRoute.SortLibrary) },
+                            onOpenNewSongsScan = { navController.navigate(RetumberoRoute.NewSongsScan) },
+                            onOpenGenresExplore = { navController.navigate(RetumberoRoute.GenresExplore) },
+                            onOpenSongCutter = { tid -> navController.navigate(RetumberoRoute.SongCutter(tid)) },
                             onOpenRingtoneMaker = { tid ->
                                 navController.navigate(RetumberoRoute.RingtoneMaker(tid))
                             },
-                            onOpenCarMode = { navController.navigate(RetumberoRoute.CarMode) },
-                            onOpenSettings = { navController.navigate(RetumberoRoute.Settings) },
                             onEditTrack = { tid -> navController.navigate(RetumberoRoute.EditTrack(tid)) },
                             onShareTrack = { tid -> navController.navigate(RetumberoRoute.ShareTrack(tid)) },
                             onOpenFolders = { navController.navigate(RetumberoRoute.Folders) },
-                            onOpenDuplicates = { navController.navigate(RetumberoRoute.DuplicateCleaner) },
-                            onOpenHiddenFolders = { navController.navigate(RetumberoRoute.HiddenFolders) },
-                            onOpenVideos = { navController.navigate(RetumberoRoute.Videos) },
+                            onOpenSettings = { navController.navigate(RetumberoRoute.Settings) },
                             onOpenToolsHub = { showToolsHubSheet = true },
                             onRescanLibrary = viewModel::rescanLibrary,
                         )
@@ -568,6 +667,16 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             onSelectSortOrder = viewModel::setSortOption,
                             onToggleNotifications = viewModel::setPlaybackNotifications,
                             onResetAllSettings = viewModel::resetAllSettings,
+                            onOpenSleepTimer = { navController.navigate(RetumberoRoute.SleepTimer) },
+                            onOpenEqPerSong = { navController.navigate(RetumberoRoute.EqPerSong) },
+                            onOpenAutoGenreEq = { navController.navigate(RetumberoRoute.AutoGenreEq) },
+                            onOpenTouchlessControl = { navController.navigate(RetumberoRoute.TouchlessControl) },
+                            onOpenDisconnectPause = { navController.navigate(RetumberoRoute.DisconnectPause) },
+                            onOpenHeadsetButtons = { navController.navigate(RetumberoRoute.HeadsetButtons) },
+                            onOpenVolumeMemory = { navController.navigate(RetumberoRoute.VolumeMemory) },
+                            onOpenPocketMode = { navController.navigate(RetumberoRoute.PocketMode) },
+                            onOpenNewSongsScan = { navController.navigate(RetumberoRoute.NewSongsScan) },
+                            onOpenWidgetGuide = { navController.navigate(RetumberoRoute.WidgetGuide) },
                         )
                     }
 
@@ -664,6 +773,7 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             onApplyChanges = viewModel::applySubwooferAndOutput,
                             onOpenSettings = { navController.navigate(RetumberoRoute.Settings) },
                             onBack = { navController.popBackStack() },
+                            onOpenElBajo = { navController.navigate(RetumberoRoute.ElBajo) },
                         )
                     }
 
@@ -895,6 +1005,254 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             onBack = { navController.popBackStack() },
                         )
                     }
+
+                    // --- Pantallas Prompt 7 (33..54) ---
+
+                    composable<RetumberoRoute.EquipoMusicologo> {
+                        EquipoMusicologoScreen(
+                            playbackState = playbackState,
+                            eqState = eqState,
+                            fxState = fxState,
+                            bassPunch = bassPunch,
+                            dangerousLevelAlert = dangerousLevelAlert,
+                            activeAudioRoute = activeAudioRoute,
+                            speakerProtectionEnabled = settings.speakerProtection,
+                            onAdjustLows = { db ->
+                                (0..2).forEach { viewModel.updateEqBand(it, db) }
+                            },
+                            onAdjustMids = { db ->
+                                (3..6).forEach { viewModel.updateEqBand(it, db) }
+                            },
+                            onAdjustHighs = { db ->
+                                (7..9).forEach { viewModel.updateEqBand(it, db) }
+                            },
+                            onToggleRetumbeMode = viewModel::toggleRetumbeMode,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.EqPerSong> {
+                        EqPerSongScreen(
+                            perSongEqEnabled = settings.perSongEqEnabled,
+                            currentTrack = playbackState.currentTrack,
+                            currentEqGainsDb = eqState.bandGainsDb,
+                            allTracks = allTracks,
+                            savedPerTrackEq = perTrackEqMap,
+                            onTogglePerSongEq = viewModel::setPerSongEqEnabled,
+                            onSaveCurrentForTrack = viewModel::saveCurrentEqForTrack,
+                            onRemoveSavedTrack = viewModel::removeSavedTrackEq,
+                            onClearAllSaved = viewModel::clearAllSavedTrackEq,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.VoiceSearch> {
+                        VoiceSearchScreen(
+                            allTracks = allTracks,
+                            onPlayTrack = viewModel::playTrack,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.TouchlessControl> {
+                        TouchlessControlScreen(
+                            nextEnabled = settings.touchlessNextEnabled,
+                            prevEnabled = settings.touchlessPrevEnabled,
+                            sensitivity = settings.touchlessSensitivity,
+                            hasProximitySensor = viewModel.hasProximitySensor,
+                            proximityNear = proximityNear,
+                            pocketModeEnabled = settings.pocketModeEnabled,
+                            onToggleNext = viewModel::setTouchlessNextEnabled,
+                            onTogglePrev = viewModel::setTouchlessPrevEnabled,
+                            onSelectSensitivity = viewModel::setTouchlessSensitivity,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.RtaAnalyzer> {
+                        RtaAnalyzerScreen(
+                            rtaState = rtaState,
+                            onStartListening = viewModel::startRtaAnalyzer,
+                            onStopListening = viewModel::stopRtaAnalyzer,
+                            onApplySuggestion = viewModel::applyRtaSuggestionToEqualizer,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.LiveMic> {
+                        LiveMicScreen(
+                            isMicActive = liveMicActive,
+                            howlingWarning = liveMicHowlingWarning,
+                            onToggleMic = { viewModel.toggleLiveMic() },
+                            onStopMic = viewModel::stopLiveMic,
+                            onVolumeChange = viewModel::setLiveMicVolume,
+                            onEchoChange = viewModel::setLiveMicEcho,
+                            onReverbChange = viewModel::setLiveMicReverb,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.VocalRemover> {
+                        VocalRemoverScreen(
+                            fxState = fxState,
+                            playbackState = playbackState,
+                            onToggleVocalRemover = viewModel::setVocalRemoverEnabled,
+                            onVocalRemoverPercentChange = viewModel::setVocalRemoverPercent,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.GenresExplore> {
+                        GenresExploreScreen(
+                            genres = genres,
+                            allTracks = allTracks,
+                            resolveGenre = viewModel::resolveTrackGenreLabel,
+                            onPlayTrack = viewModel::playTrack,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.AbRepeat> {
+                        AbRepeatScreen(
+                            playbackState = playbackState,
+                            onExtractWaveform = viewModel::extractCutterWaveform,
+                            onMarkA = viewModel::markAbPointA,
+                            onMarkB = viewModel::markAbPointB,
+                            onClearAb = viewModel::clearAbLoop,
+                            onSeekTo = viewModel::seekTo,
+                            onPlayPauseClick = viewModel::togglePlayPause,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.WidgetGuide> {
+                        WidgetGuideScreen(
+                            playbackState = playbackState,
+                            retumbeActive = fxState.retumbeMode,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.AutoGenreEq> {
+                        val detected = playbackState.currentTrack?.let {
+                            viewModel.resolveTrackGenreLabel(it)
+                        } ?: "Sin detectar"
+                        AutoGenreEqScreen(
+                            autoGenreEqEnabled = settings.autoGenreEqEnabled,
+                            currentTrack = playbackState.currentTrack,
+                            detectedGenreForCurrent = detected,
+                            genres = genres,
+                            genrePresetMap = genrePresetMap,
+                            onToggleAutoGenreEq = viewModel::setAutoGenreEqEnabled,
+                            onSetGenrePreset = viewModel::setGenrePresetMapping,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.SleepTimer> {
+                        SleepTimerScreen(
+                            settings = settings,
+                            remainingSec = playbackState.sleepTimerRemainingSec,
+                            totalSec = playbackState.sleepTimerTotalSec,
+                            endOfTrackActive = playbackState.sleepTimerEndOfTrack,
+                            onActivateTimer = viewModel::activateSleepTimer,
+                            onCancelTimer = viewModel::cancelSleepTimerNow,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.DisconnectPause> {
+                        DisconnectPauseScreen(
+                            activeRoute = activeAudioRoute,
+                            pauseOnWiredUnplug = settings.pauseOnWiredUnplug,
+                            pauseOnBluetoothDisconnect = settings.pauseOnBluetoothDisconnect,
+                            resumeOnReconnect = settings.resumeOnReconnect,
+                            onToggleWiredUnplug = viewModel::setPauseOnWiredUnplug,
+                            onToggleBluetoothDisconnect = viewModel::setPauseOnBluetoothDisconnect,
+                            onToggleResumeOnReconnect = viewModel::setResumeOnReconnect,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.NewSongsScan> {
+                        NewSongsScanScreen(
+                            newTracks = newTracksList,
+                            allTracks = allTracks,
+                            isScanning = isScanning,
+                            lastScanMs = lastScanTimestampMs,
+                            autoScanEnabled = settings.autoScanNewSongs,
+                            onRescanNow = viewModel::rescanLibrary,
+                            onAcknowledgeAll = viewModel::acknowledgeAllNewSongs,
+                            onToggleAutoScan = viewModel::setAutoScanNewSongs,
+                            onPlayTrack = viewModel::playTrack,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.VolumeMemory> {
+                        VolumeMemoryScreen(
+                            rememberVolumeEnabled = settings.rememberVolumePerOutput,
+                            safeVolumeLimitPercent = settings.safeVolumeLimitPercent,
+                            activeRoute = activeAudioRoute,
+                            outputVolumeMap = outputVolumeMap,
+                            onToggleRememberVolume = viewModel::setRememberVolumePerOutput,
+                            onChangeRouteVolume = viewModel::setOutputVolumePreset,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.SongCutter> { entry ->
+                        val args = entry.toRoute<RetumberoRoute.SongCutter>()
+                        SongCutterScreen(
+                            allTracks = allTracks,
+                            initialTrackId = args.trackId,
+                            currentTrack = playbackState.currentTrack,
+                            isPreviewPlaying = ringtonePreviewPlaying,
+                            onExtractWaveform = viewModel::extractCutterWaveform,
+                            onTogglePreview = viewModel::toggleRingtonePreview,
+                            onStopPreview = viewModel::stopRingtonePreview,
+                            onSaveTrimmed = viewModel::trimSongAndSaveNewFile,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.SortLibrary> {
+                        SortLibraryScreen(
+                            currentSort = settings.sortOption,
+                            currentGenreFilter = settings.genreFilter,
+                            genres = genres,
+                            filteredCount = filteredLibraryTracks.size,
+                            onSelectSort = viewModel::setSortOption,
+                            onSelectGenreFilter = viewModel::setGenreFilter,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.HeadsetButtons> {
+                        HeadsetButtonsScreen(
+                            headsetMultiTapEnabled = settings.headsetMultiTapEnabled,
+                            onToggleHeadsetMultiTap = viewModel::setHeadsetMultiTapEnabled,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.PocketMode> {
+                        PocketModeScreen(
+                            pocketModeEnabled = settings.pocketModeEnabled,
+                            hasProximitySensor = viewModel.hasProximitySensor,
+                            proximityNear = proximityNear,
+                            onTogglePocketMode = viewModel::setPocketModeEnabled,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+
+                    composable<RetumberoRoute.ElBajo> {
+                        ElBajoScreen(
+                            playbackState = playbackState,
+                            bassPunch = bassPunch,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
                 }
             }
         }
@@ -963,6 +1321,18 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                 currentTrack = playbackState.currentTrack,
                 onSnooze = viewModel::snoozeRingingAlarm,
                 onDismiss = viewModel::stopRingingAlarm,
+            )
+        }
+
+        // Overlay de bloqueo accidental en Modo bolsillo durante reproducción
+        AnimatedVisibility(
+            visible = isPocketLocked && playbackState.isPlaying && startupPhase == StartupPhase.READY,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            PocketLockOverlay(
+                currentTrack = playbackState.currentTrack,
+                onUnlock = viewModel::dismissPocketLock,
             )
         }
     }

@@ -27,18 +27,24 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.FiberNew
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headset
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.material.icons.rounded.PauseCircleOutline
+import androidx.compose.material.icons.rounded.PhonelinkLock
 import androidx.compose.material.icons.rounded.ScreenLockPortrait
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Waves
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -104,11 +110,20 @@ fun SettingsScreen(
     onToggleNotifications: (Boolean) -> Unit,
     onResetAllSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSleepTimer: () -> Unit = {},
+    onOpenEqPerSong: () -> Unit = {},
+    onOpenAutoGenreEq: () -> Unit = {},
+    onOpenTouchlessControl: () -> Unit = {},
+    onOpenDisconnectPause: () -> Unit = {},
+    onOpenHeadsetButtons: () -> Unit = {},
+    onOpenVolumeMemory: () -> Unit = {},
+    onOpenPocketMode: () -> Unit = {},
+    onOpenNewSongsScan: () -> Unit = {},
+    onOpenWidgetGuide: () -> Unit = {},
 ) {
     val colors = LocalRetumberoColors.current
 
     var showCrossfadeDialog by remember { mutableStateOf(false) }
-    var showSleepDialog by remember { mutableStateOf(false) }
     var showSortDialog by remember { mutableStateOf(false) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
 
@@ -311,10 +326,14 @@ fun SettingsScreen(
             SettingsSelectorRow(
                 icon = Icons.Rounded.Timer,
                 iconTint = colors.accent,
-                title = "Temporizador de apagado",
-                valueText = if (sleepRemainingSec > 0) formatSleepRemaining(sleepRemainingSec) else "Nunca",
+                title = "Temporizador para dormir",
+                valueText = when {
+                    settings.sleepEndOfTrack && sleepRemainingSec > 0 -> "Al fin de canción"
+                    sleepRemainingSec > 0 -> formatSleepRemaining(sleepRemainingSec)
+                    else -> "Nunca"
+                },
                 valueAccent = sleepRemainingSec > 0,
-                onClick = { showSleepDialog = true },
+                onClick = onOpenSleepTimer,
                 testTag = "settings_sleep_row",
             )
             SettingsDivider()
@@ -386,6 +405,111 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // SECCIÓN: HERRAMIENTAS INTELIGENTES (Prompt 7)
+            SettingsSectionLabel("HERRAMIENTAS INTELIGENTES")
+
+            SettingsSelectorRow(
+                icon = Icons.Rounded.MusicNote,
+                iconTint = colors.accent,
+                title = "EQ por canción",
+                valueText = if (settings.perSongEqEnabled) "Activo" else "Apagado",
+                valueAccent = settings.perSongEqEnabled,
+                onClick = onOpenEqPerSong,
+                testTag = "settings_per_song_eq_row",
+            )
+            SettingsDivider()
+
+            SettingsSelectorRow(
+                icon = Icons.Rounded.AutoAwesome,
+                iconTint = colors.accentBright,
+                title = "EQ automático por género",
+                valueText = if (settings.autoGenreEqEnabled) "Activo" else "Apagado",
+                valueAccent = settings.autoGenreEqEnabled,
+                onClick = onOpenAutoGenreEq,
+                testTag = "settings_auto_genre_eq_row",
+            )
+            SettingsDivider()
+
+            val touchlessOn = settings.touchlessNextEnabled || settings.touchlessPrevEnabled
+            SettingsSelectorRow(
+                icon = Icons.Rounded.PanTool,
+                iconTint = colors.accent,
+                title = "Control sin tocar",
+                valueText = if (touchlessOn) "Activo" else "Apagado",
+                valueAccent = touchlessOn,
+                onClick = onOpenTouchlessControl,
+                testTag = "settings_touchless_row",
+            )
+            SettingsDivider()
+
+            val disconnectOn = settings.pauseOnWiredUnplug || settings.pauseOnBluetoothDisconnect
+            SettingsSelectorRow(
+                icon = Icons.Rounded.BluetoothDisabled,
+                iconTint = colors.accentBright,
+                title = "Pausa al desconectar",
+                valueText = if (disconnectOn) "Activo" else "Apagado",
+                valueAccent = disconnectOn,
+                onClick = onOpenDisconnectPause,
+                testTag = "settings_disconnect_pause_row",
+            )
+            SettingsDivider()
+
+            SettingsSelectorRow(
+                icon = Icons.Rounded.Headset,
+                iconTint = colors.accent,
+                title = "Botones de los audífonos",
+                valueText = if (settings.headsetMultiTapEnabled) "Activo" else "Apagado",
+                valueAccent = settings.headsetMultiTapEnabled,
+                onClick = onOpenHeadsetButtons,
+                testTag = "settings_headset_buttons_row",
+            )
+            SettingsDivider()
+
+            SettingsSelectorRow(
+                icon = Icons.AutoMirrored.Rounded.VolumeUp,
+                iconTint = colors.accentBright,
+                title = "Volumen que se recuerda",
+                valueText = if (settings.rememberVolumePerOutput) "Activo" else "Apagado",
+                valueAccent = settings.rememberVolumePerOutput,
+                onClick = onOpenVolumeMemory,
+                testTag = "settings_volume_memory_row",
+            )
+            SettingsDivider()
+
+            SettingsSelectorRow(
+                icon = Icons.Rounded.PhonelinkLock,
+                iconTint = colors.accent,
+                title = "Modo bolsillo",
+                valueText = if (settings.pocketModeEnabled) "Activo" else "Apagado",
+                valueAccent = settings.pocketModeEnabled,
+                onClick = onOpenPocketMode,
+                testTag = "settings_pocket_mode_row",
+            )
+            SettingsDivider()
+
+            SettingsSelectorRow(
+                icon = Icons.Rounded.FiberNew,
+                iconTint = colors.accentBright,
+                title = "Canciones nuevas (Escaneo)",
+                valueText = if (settings.autoScanNewSongs) "Auto" else "Manual",
+                valueAccent = settings.autoScanNewSongs,
+                onClick = onOpenNewSongsScan,
+                testTag = "settings_new_songs_row",
+            )
+            SettingsDivider()
+
+            SettingsSelectorRow(
+                icon = Icons.Rounded.Widgets,
+                iconTint = colors.accent,
+                title = "Widget de pantalla de inicio",
+                valueText = "Ver / Fijar",
+                valueAccent = false,
+                onClick = onOpenWidgetGuide,
+                testTag = "settings_widget_guide_row",
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             // SECTION: GENERAL (PDF page 7)
             SettingsSectionLabel("GENERAL")
 
@@ -428,21 +552,7 @@ fun SettingsScreen(
         )
     }
 
-    if (showSleepDialog) {
-        OptionPickerDialog(
-            title = "Temporizador de apagado",
-            options = SleepTimerOption.entries.map { opt ->
-                val isSelected = if (opt.minutes == 0) sleepRemainingSec == 0
-                else opt.minutes == settings.sleepTimerMinutes && sleepRemainingSec > 0
-                opt.label to isSelected
-            },
-            onSelect = { idx ->
-                onSelectSleepTimer(SleepTimerOption.entries[idx].minutes)
-                showSleepDialog = false
-            },
-            onDismiss = { showSleepDialog = false },
-        )
-    }
+    // El diálogo rápido se reemplaza por la pantalla completa Temporizador para dormir (Pantalla 45)
 
     if (showSortDialog) {
         OptionPickerDialog(

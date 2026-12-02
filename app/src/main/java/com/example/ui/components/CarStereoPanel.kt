@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,10 +41,11 @@ import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalRetumberoColors
 
 /**
- * Car Stereo Head Unit control panel (Screen 1 — INICIO) inspired directly by PDF page 2:
- * - Left: Large rotary volume knob with glowing red-orange ring
- * - Center-Right: Dot-matrix LED display showing song title & "TELÉFONO — MP3"
- * - Bottom buttons: BASS, EQ, USB, SRC, |<<, >>|
+ * Panel realista de radio de carro nocturno (Pantalla 1 — INICIO, guía PDF pág. 3):
+ * - Metal cepillado oscuro con 4 tornillos en las esquinas
+ * - Izquierda: Pantalla LED de matriz de puntos ámbar con título y "TELÉFONO · MP3"
+ * - Derecha: Perilla cromada giratoria de volumen con aro rojo-naranja encendido
+ * - Fila inferior: 6 botones metálicos con micro-LED rojo (BASS, EQ, USB, SRC, BAND, MODE)
  */
 @Composable
 fun CarStereoPanel(
@@ -54,6 +54,8 @@ fun CarStereoPanel(
     volumeFraction: Float,
     bassBoostActive: Boolean,
     eqEnabled: Boolean,
+    proModeActive: Boolean,
+    retumbeActive: Boolean,
     activePreset: EqPreset,
     sourceMode: StereoSourceMode,
     statusFlash: String?,
@@ -62,6 +64,8 @@ fun CarStereoPanel(
     onEqClick: () -> Unit,
     onUsbClick: () -> Unit,
     onSrcClick: () -> Unit,
+    onBandClick: () -> Unit,
+    onModeClick: () -> Unit,
     onPreviousClick: () -> Unit,
     onNextClick: () -> Unit,
     onDisplayClick: () -> Unit,
@@ -70,217 +74,275 @@ fun CarStereoPanel(
     val colors = LocalRetumberoColors.current
     val outerShape = RoundedCornerShape(16.dp)
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(outerShape)
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF202026),
-                        Color(0xFF131317),
-                        Color(0xFF0C0C0F),
+                        Color(0xFF282830),
+                        Color(0xFF17171C),
+                        Color(0xFF0E0E12),
                     )
                 )
             )
-            .border(1.2.dp, Color(0xFF33333D), outerShape)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .border(1.3.dp, Color(0xFF3E3E4A), outerShape),
     ) {
-        // Top stereo bezel readout bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = formatDurationMs(positionMs),
-                color = colors.textMuted,
-                fontFamily = JetBrainsMonoFamily,
-                fontSize = 10.sp,
+        // Textura metálica cepillada sutil y 4 tornillos de chasis
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            var lineY = 3.dp.toPx()
+            while (lineY < h) {
+                drawLine(
+                    color = Color.White.copy(alpha = 0.018f),
+                    start = Offset(0f, lineY),
+                    end = Offset(w, lineY),
+                    strokeWidth = 1f,
+                )
+                lineY += 3.5.dp.toPx()
+            }
+
+            val r = 4.2.dp.toPx()
+            val inset = 9.dp.toPx()
+            val screws = listOf(
+                Offset(inset, inset),
+                Offset(w - inset, inset),
+                Offset(inset, h - inset),
+                Offset(w - inset, h - inset),
             )
-            Text(
-                text = "VOL ${(volumeFraction * 100).toInt()}%  •  ${activePreset.label.uppercase()}",
-                color = colors.accent.copy(alpha = 0.85f),
-                fontFamily = JetBrainsMonoFamily,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // Main faceplate: Rotary Volume Knob + Dot-Matrix Screen
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RotaryKnob(
-                value = volumeFraction,
-                onValueChange = onVolumeChange,
-                description = "Perilla de volumen",
-                size = 86.dp,
-                ringThickness = 5.dp,
-                modifier = Modifier.testTag("car_stereo_volume_knob"),
-            )
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            // Dot-Matrix LED Glass Display
-            val displayShape = RoundedCornerShape(8.dp)
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(82.dp)
-                    .clip(displayShape)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFF090605),
-                                Color(0xFF140905),
-                                Color(0xFF090605),
-                            )
-                        )
-                    )
-                    .border(1.dp, Color(0xFF2D2522), displayShape)
-                    .clickable(onClick = onDisplayClick)
-                    .testTag("car_stereo_dot_matrix")
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            ) {
-                // Dot-matrix background grid
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val step = 5.dp.toPx()
-                    var y = 2f
-                    while (y < size.height) {
-                        var x = 2f
-                        while (x < size.width) {
-                            drawCircle(
-                                color = colors.accent.copy(alpha = 0.08f),
-                                radius = 1.0f,
-                                center = Offset(x, y),
-                            )
-                            x += step
-                        }
-                        y += step
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    // Line 1: Song Title - Artist (or active button flash message)
-                    val topLine = statusFlash ?: if (currentTrack != null) {
-                        "${currentTrack.title} - ${currentTrack.artist}".uppercase()
-                    } else {
-                        "SIN CANCIONES EN TELÉFONO"
-                    }
-                    Text(
-                        text = topLine,
-                        color = colors.ledGlow,
-                        fontFamily = JetBrainsMonoFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        letterSpacing = 0.8.sp,
-                    )
-
-                    // Line 2: TELÉFONO — MP3
-                    val sourceLine = if (currentTrack != null && sourceMode == StereoSourceMode.PHONE_MP3) {
-                        "TELÉFONO — ${currentTrack.formatLabel}"
-                    } else {
-                        sourceMode.displayLabel
-                    }
-                    Text(
-                        text = sourceLine,
-                        color = colors.ledGlow.copy(alpha = 0.9f),
-                        fontFamily = JetBrainsMonoFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        letterSpacing = 1.sp,
-                    )
-
-                    // Line 3: Mini Car Stereo DSP status tags
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        LedTag("BASS", active = bassBoostActive, accent = colors.ledGlow)
-                        LedTag("EQ", active = eqEnabled, accent = colors.ledGlow)
-                        LedTag("LOCAL", active = true, accent = colors.ledGlow.copy(alpha = 0.75f))
-                    }
-                }
+            screws.forEach { c ->
+                drawCircle(color = Color(0xFF0A0A0D), radius = r + 1.2f, center = c)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF5D5D6A), Color(0xFF222229)),
+                        center = Offset(c.x - 1.5f, c.y - 1.5f),
+                        radius = r * 1.4f,
+                    ),
+                    radius = r,
+                    center = c,
+                )
+                drawLine(
+                    color = Color(0xFF111116),
+                    start = Offset(c.x - r * 0.55f, c.y - r * 0.35f),
+                    end = Offset(c.x + r * 0.55f, c.y + r * 0.35f),
+                    strokeWidth = 1.4f,
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Hardware tactile buttons row: BASS, EQ, USB, SRC, |<<, >>|
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
-            StereoHardButton(
-                label = "BASS",
-                active = bassBoostActive,
-                onClick = onBassClick,
+            // Barra superior del bisel con tiempo, pistas rápidas y nivel de volumen
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .testTag("stereo_btn_bass"),
-            )
-            StereoHardButton(
-                label = "EQ",
-                active = eqEnabled,
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.GraphicEq,
-                        contentDescription = null,
-                        tint = if (eqEnabled) colors.accentBright else colors.textSecondary,
-                        modifier = Modifier.size(12.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 1.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = formatDurationMs(positionMs),
+                    color = Color(0xFF9E9EA9),
+                    fontFamily = JetBrainsMonoFamily,
+                    fontSize = 10.5.sp,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable(onClick = onPreviousClick)
+                            .testTag("stereo_btn_prev")
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FastRewind,
+                            contentDescription = "Pista anterior",
+                            tint = Color(0xFFD0D0DC),
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                    Text(
+                        text = "VOL ${(volumeFraction * 100).toInt()}% • ${activePreset.label.uppercase()}",
+                        color = colors.accent.copy(alpha = 0.9f),
+                        fontFamily = JetBrainsMonoFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
                     )
-                },
-                onClick = onEqClick,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("stereo_btn_eq"),
-            )
-            StereoHardButton(
-                label = "USB",
-                active = false,
-                onClick = onUsbClick,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("stereo_btn_usb"),
-            )
-            StereoHardButton(
-                label = "SRC",
-                active = sourceMode != StereoSourceMode.PHONE_MP3,
-                onClick = onSrcClick,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("stereo_btn_src"),
-            )
-            StereoIconHardButton(
-                icon = Icons.Rounded.FastRewind,
-                contentDescription = "Pista anterior",
-                onClick = onPreviousClick,
-                modifier = Modifier
-                    .weight(0.95f)
-                    .testTag("stereo_btn_prev"),
-            )
-            StereoIconHardButton(
-                icon = Icons.Rounded.FastForward,
-                contentDescription = "Siguiente pista",
-                onClick = onNextClick,
-                modifier = Modifier
-                    .weight(0.95f)
-                    .testTag("stereo_btn_next"),
-            )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable(onClick = onNextClick)
+                            .testTag("stereo_btn_next")
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FastForward,
+                            contentDescription = "Siguiente pista",
+                            tint = Color(0xFFD0D0DC),
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Carátula principal: Pantalla Dot-Matrix a la IZQUIERDA + Perilla grande a la DERECHA
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val displayShape = RoundedCornerShape(10.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(86.dp)
+                        .clip(displayShape)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0xFF0A0604),
+                                    Color(0xFF1A0B06),
+                                    Color(0xFF090504),
+                                )
+                            )
+                        )
+                        .border(1.2.dp, Color(0xFF392B25), displayShape)
+                        .clickable(onClick = onDisplayClick)
+                        .testTag("car_stereo_dot_matrix")
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val step = 4.5.dp.toPx()
+                        var y = 2f
+                        while (y < size.height) {
+                            var x = 2f
+                            while (x < size.width) {
+                                drawCircle(
+                                    color = Color(0xFFFF6D1F).copy(alpha = 0.08f),
+                                    radius = 1.0f,
+                                    center = Offset(x, y),
+                                )
+                                x += step
+                            }
+                            y += step
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        val topLine = statusFlash ?: if (currentTrack != null) {
+                            currentTrack.title.uppercase()
+                        } else {
+                            "SIN CANCIONES EN TELÉFONO"
+                        }
+                        Text(
+                            text = topLine,
+                            color = Color(0xFFFF8F2B),
+                            fontFamily = JetBrainsMonoFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            letterSpacing = 0.8.sp,
+                        )
+
+                        val sourceLine = if (currentTrack != null && sourceMode == StereoSourceMode.PHONE_MP3) {
+                            "${currentTrack.artist.uppercase()} · TELÉFONO · ${currentTrack.formatLabel}"
+                        } else {
+                            sourceMode.displayLabel
+                        }
+                        Text(
+                            text = sourceLine,
+                            color = Color(0xFFFF6D1F).copy(alpha = 0.92f),
+                            fontFamily = JetBrainsMonoFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            letterSpacing = 0.7.sp,
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LedTag("BASS", active = bassBoostActive, accent = colors.ledGlow)
+                            LedTag("EQ", active = eqEnabled, accent = colors.ledGlow)
+                            LedTag(if (proModeActive) "PRO31" else "10B", active = proModeActive, accent = colors.ledGlow)
+                            LedTag("RETUMBE", active = retumbeActive, accent = colors.accentBright)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                // Perilla cromada grande con aro luminoso naranja-rojo a la DERECHA
+                RotaryKnob(
+                    value = volumeFraction,
+                    onValueChange = onVolumeChange,
+                    description = "Perilla de volumen",
+                    size = 88.dp,
+                    ringThickness = 5.5.dp,
+                    modifier = Modifier.testTag("car_stereo_volume_knob"),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 6 botones táctiles metálicos: BASS, EQ, USB, SRC, BAND, MODE
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StereoMetalButton(
+                    label = "BASS",
+                    active = bassBoostActive,
+                    onClick = onBassClick,
+                    modifier = Modifier.weight(1f).testTag("stereo_btn_bass"),
+                )
+                StereoMetalButton(
+                    label = "EQ",
+                    active = eqEnabled,
+                    onClick = onEqClick,
+                    modifier = Modifier.weight(1f).testTag("stereo_btn_eq"),
+                )
+                StereoMetalButton(
+                    label = "USB",
+                    active = false,
+                    onClick = onUsbClick,
+                    modifier = Modifier.weight(1f).testTag("stereo_btn_usb"),
+                )
+                StereoMetalButton(
+                    label = "SRC",
+                    active = sourceMode != StereoSourceMode.PHONE_MP3,
+                    onClick = onSrcClick,
+                    modifier = Modifier.weight(1f).testTag("stereo_btn_src"),
+                )
+                StereoMetalButton(
+                    label = "BAND",
+                    active = proModeActive,
+                    onClick = onBandClick,
+                    modifier = Modifier.weight(1f).testTag("stereo_btn_band"),
+                )
+                StereoMetalButton(
+                    label = "MODE",
+                    active = retumbeActive,
+                    onClick = onModeClick,
+                    modifier = Modifier.weight(1f).testTag("stereo_btn_mode"),
+                )
+            }
         }
     }
 }
@@ -290,14 +352,14 @@ private fun LedTag(text: String, active: Boolean, accent: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(4.dp)
+                .size(4.5.dp)
                 .clip(CircleShape)
-                .background(if (active) accent else Color(0xFF33211B))
+                .background(if (active) accent else Color(0xFF36211A))
         )
         Spacer(modifier = Modifier.width(3.dp))
         Text(
             text = text,
-            color = if (active) accent else Color(0xFF5A372B),
+            color = if (active) accent else Color(0xFF5D3A2D),
             fontFamily = JetBrainsMonoFamily,
             fontSize = 8.5.sp,
             fontWeight = FontWeight.Bold,
@@ -306,83 +368,53 @@ private fun LedTag(text: String, active: Boolean, accent: Color) {
 }
 
 @Composable
-private fun StereoHardButton(
+private fun StereoMetalButton(
     label: String,
     active: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val colors = LocalRetumberoColors.current
     val shape = RoundedCornerShape(7.dp)
-    Box(
+    Column(
         modifier = modifier
             .height(38.dp)
             .clip(shape)
             .background(
                 Brush.verticalGradient(
                     colors = if (active) {
-                        listOf(Color(0xFF2D1913), Color(0xFF19110E))
+                        listOf(Color(0xFF311B14), Color(0xFF1A110E))
                     } else {
-                        listOf(Color(0xFF24242B), Color(0xFF16161B))
+                        listOf(Color(0xFF2B2B33), Color(0xFF17171D))
                     }
                 )
             )
             .border(
                 width = 1.dp,
-                color = if (active) colors.accent.copy(alpha = 0.8f) else Color(0xFF31313B),
+                color = if (active) colors.accent.copy(alpha = 0.85f) else Color(0xFF393944),
                 shape = shape,
             )
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            if (leadingIcon != null) {
-                leadingIcon()
-                Spacer(modifier = Modifier.width(2.dp))
-            }
-            Text(
-                text = label,
-                color = if (active) colors.accentBright else colors.textSecondary,
-                fontFamily = JetBrainsMonoFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
-private fun StereoIconHardButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalRetumberoColors.current
-    val shape = RoundedCornerShape(7.dp)
-    Box(
-        modifier = modifier
-            .height(38.dp)
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFF24242B), Color(0xFF16161B))
-                )
-            )
-            .border(1.dp, Color(0xFF31313B), shape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = colors.textPrimary,
-            modifier = Modifier.size(16.dp),
+        // Micro-LED rojo en la parte superior del botón metálico
+        Box(
+            modifier = Modifier
+                .width(14.dp)
+                .height(2.5.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(if (active) colors.accentBright else Color(0xFF3F231E))
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = label,
+            color = if (active) colors.accentBright else Color(0xFFD2D2DC),
+            fontFamily = JetBrainsMonoFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 9.5.sp,
+            maxLines = 1,
         )
     }
 }

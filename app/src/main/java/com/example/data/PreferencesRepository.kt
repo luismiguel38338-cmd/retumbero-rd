@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppSettings
+import com.example.model.EQ_PRO_FREQUENCIES_HZ
 import com.example.model.EqPreset
 import com.example.model.EqualizerState
 import com.example.model.MusicAlarmConfig
@@ -20,10 +21,12 @@ import com.example.model.RetumberoBackupBundle
 import com.example.model.ReverbType
 import com.example.model.SortOption
 import com.example.model.SoundEffectsState
+import com.example.model.TouchlessSensitivity
 import com.example.model.Track
 import com.example.model.TrackMetadataOverride
 import com.example.model.UserPlaylist
 import com.example.model.VoiceRecordingItem
+import com.example.model.interpolate10To31
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -45,6 +48,8 @@ class PreferencesRepository(private val context: Context) {
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         val EQ_PRESET = stringPreferencesKey("eq_preset")
         val EQ_BANDS = stringPreferencesKey("eq_bands")
+        val EQ_PRO_MODE = booleanPreferencesKey("eq_pro_mode")
+        val EQ_PRO_BANDS = stringPreferencesKey("eq_pro_bands")
         val EQ_BASS_BOOST = intPreferencesKey("eq_bass_boost")
         val EQ_VIRTUALIZER = intPreferencesKey("eq_virtualizer")
 
@@ -62,6 +67,8 @@ class PreferencesRepository(private val context: Context) {
         val FX_BALANCE = floatPreferencesKey("fx_balance")
         val FX_SUBWOOFER_MODE = booleanPreferencesKey("fx_subwoofer_mode")
         val FX_SUBWOOFER_PCT = intPreferencesKey("fx_subwoofer_pct")
+        val FX_VOCAL_REMOVER_ENABLED = booleanPreferencesKey("fx_vocal_remover_enabled")
+        val FX_VOCAL_REMOVER_PCT = intPreferencesKey("fx_vocal_remover_pct")
 
         val SET_SPEAKER_PROTECTION = booleanPreferencesKey("set_speaker_protection")
         val SET_DANGER_WARN = booleanPreferencesKey("set_danger_warn")
@@ -70,10 +77,13 @@ class PreferencesRepository(private val context: Context) {
         val SET_GAPLESS = booleanPreferencesKey("set_gapless")
         val SET_CROSSFADE = intPreferencesKey("set_crossfade")
         val SET_SLEEP_TIMER = intPreferencesKey("set_sleep_timer")
+        val SET_SLEEP_END_TRACK = booleanPreferencesKey("set_sleep_end_track")
+        val SET_SLEEP_FADE_OUT = booleanPreferencesKey("set_sleep_fade_out")
         val SET_KEEP_SCREEN_ON = booleanPreferencesKey("set_keep_screen_on")
         val SET_SHOW_LYRICS = booleanPreferencesKey("set_show_lyrics")
         val SET_HIGH_QUALITY = booleanPreferencesKey("set_high_quality")
         val SET_SORT = stringPreferencesKey("set_sort")
+        val SET_GENRE_FILTER = stringPreferencesKey("set_genre_filter")
         val SET_NOTIFICATIONS = booleanPreferencesKey("set_notifications")
         val SET_EVEN_VOLUME = booleanPreferencesKey("set_even_volume")
         val SET_SHAKE_SKIP = booleanPreferencesKey("set_shake_skip")
@@ -81,6 +91,20 @@ class PreferencesRepository(private val context: Context) {
         val SET_FLOATING_PLAYER = booleanPreferencesKey("set_floating_player")
         val SET_SPEED = floatPreferencesKey("set_speed")
         val SET_PITCH = intPreferencesKey("set_pitch")
+
+        // Claves nuevas de Prompt 7
+        val SET_PER_SONG_EQ = booleanPreferencesKey("set_per_song_eq")
+        val SET_AUTO_GENRE_EQ = booleanPreferencesKey("set_auto_genre_eq")
+        val SET_TOUCHLESS_NEXT = booleanPreferencesKey("set_touchless_next")
+        val SET_TOUCHLESS_PREV = booleanPreferencesKey("set_touchless_prev")
+        val SET_TOUCHLESS_SENS = stringPreferencesKey("set_touchless_sens")
+        val SET_PAUSE_WIRED = booleanPreferencesKey("set_pause_wired")
+        val SET_PAUSE_BT = booleanPreferencesKey("set_pause_bt")
+        val SET_RESUME_RECONNECT = booleanPreferencesKey("set_resume_reconnect")
+        val SET_AUTO_SCAN = booleanPreferencesKey("set_auto_scan")
+        val SET_REMEMBER_VOL = booleanPreferencesKey("set_remember_vol")
+        val SET_HEADSET_MULTITAP = booleanPreferencesKey("set_headset_multitap")
+        val SET_POCKET_MODE = booleanPreferencesKey("set_pocket_mode")
 
         val FAVORITE_IDS = stringPreferencesKey("favorite_ids")
         val PLAYLISTS_JSON = stringPreferencesKey("playlists_json")
@@ -93,6 +117,12 @@ class PreferencesRepository(private val context: Context) {
         val VOICE_RECORDINGS_JSON = stringPreferencesKey("voice_recordings_json")
         val REPLAY_GAIN_JSON = stringPreferencesKey("replay_gain_json")
         val LAST_BACKUP_MS = longPreferencesKey("last_backup_ms")
+
+        val PER_TRACK_EQ_JSON = stringPreferencesKey("per_track_eq_json")
+        val GENRE_PRESET_MAP_JSON = stringPreferencesKey("genre_preset_map_json")
+        val OUTPUT_VOLUME_MAP_JSON = stringPreferencesKey("output_volume_map_json")
+        val LAST_SCAN_MS = longPreferencesKey("last_scan_ms")
+        val KNOWN_TRACK_DISCOVERED_JSON = stringPreferencesKey("known_track_discovered_json")
     }
 
     val tutorialSeenFlow: Flow<Boolean> = context.retumberoDataStore.data.map { prefs ->
@@ -109,10 +139,20 @@ class PreferencesRepository(private val context: Context) {
         } else {
             preset.gainsDb
         }
+        val rawProBands = prefs[Keys.EQ_PRO_BANDS]
+        val proBands = if (!rawProBands.isNullOrBlank()) {
+            rawProBands.split(",").mapNotNull { it.toFloatOrNull() }
+                .takeIf { it.size == EQ_PRO_FREQUENCIES_HZ.size }
+                ?: interpolate10To31(bands)
+        } else {
+            interpolate10To31(bands)
+        }
         EqualizerState(
             enabled = prefs[Keys.EQ_ENABLED] ?: true,
             preset = preset,
             bandGainsDb = bands,
+            isProMode = prefs[Keys.EQ_PRO_MODE] ?: false,
+            proBandGainsDb = proBands,
             bassBoostPercent = prefs[Keys.EQ_BASS_BOOST] ?: 70,
             virtualizerPercent = prefs[Keys.EQ_VIRTUALIZER] ?: 40,
         )
@@ -136,6 +176,8 @@ class PreferencesRepository(private val context: Context) {
             balance = prefs[Keys.FX_BALANCE] ?: 0f,
             subwooferMode = prefs[Keys.FX_SUBWOOFER_MODE] ?: false,
             subwooferLevelPercent = prefs[Keys.FX_SUBWOOFER_PCT] ?: 80,
+            vocalRemoverEnabled = prefs[Keys.FX_VOCAL_REMOVER_ENABLED] ?: false,
+            vocalRemoverPercent = prefs[Keys.FX_VOCAL_REMOVER_PCT] ?: 80,
         )
     }
 
@@ -143,6 +185,9 @@ class PreferencesRepository(private val context: Context) {
         val sort = runCatching {
             SortOption.valueOf(prefs[Keys.SET_SORT] ?: SortOption.TITLE.name)
         }.getOrDefault(SortOption.TITLE)
+        val sens = runCatching {
+            TouchlessSensitivity.valueOf(prefs[Keys.SET_TOUCHLESS_SENS] ?: TouchlessSensitivity.MEDIUM.name)
+        }.getOrDefault(TouchlessSensitivity.MEDIUM)
 
         AppSettings(
             speakerProtection = prefs[Keys.SET_SPEAKER_PROTECTION] ?: true,
@@ -152,10 +197,13 @@ class PreferencesRepository(private val context: Context) {
             gaplessPlayback = prefs[Keys.SET_GAPLESS] ?: true,
             crossfadeSeconds = prefs[Keys.SET_CROSSFADE] ?: 6,
             sleepTimerMinutes = prefs[Keys.SET_SLEEP_TIMER] ?: 0,
+            sleepEndOfTrack = prefs[Keys.SET_SLEEP_END_TRACK] ?: false,
+            sleepFadeOutVolume = prefs[Keys.SET_SLEEP_FADE_OUT] ?: true,
             keepScreenOn = prefs[Keys.SET_KEEP_SCREEN_ON] ?: false,
             showLyrics = prefs[Keys.SET_SHOW_LYRICS] ?: true,
             highAudioQuality = prefs[Keys.SET_HIGH_QUALITY] ?: true,
             sortOption = sort,
+            genreFilter = prefs[Keys.SET_GENRE_FILTER] ?: "Todas",
             playbackNotifications = prefs[Keys.SET_NOTIFICATIONS] ?: true,
             evenVolumeEnabled = prefs[Keys.SET_EVEN_VOLUME] ?: false,
             shakeToChangeEnabled = prefs[Keys.SET_SHAKE_SKIP] ?: false,
@@ -163,6 +211,18 @@ class PreferencesRepository(private val context: Context) {
             floatingPlayerEnabled = prefs[Keys.SET_FLOATING_PLAYER] ?: false,
             playbackSpeed = prefs[Keys.SET_SPEED] ?: 1.0f,
             playbackPitchSemitones = prefs[Keys.SET_PITCH] ?: 0,
+            perSongEqEnabled = prefs[Keys.SET_PER_SONG_EQ] ?: true,
+            autoGenreEqEnabled = prefs[Keys.SET_AUTO_GENRE_EQ] ?: false,
+            touchlessNextEnabled = prefs[Keys.SET_TOUCHLESS_NEXT] ?: false,
+            touchlessPrevEnabled = prefs[Keys.SET_TOUCHLESS_PREV] ?: false,
+            touchlessSensitivity = sens,
+            pauseOnWiredUnplug = prefs[Keys.SET_PAUSE_WIRED] ?: true,
+            pauseOnBluetoothDisconnect = prefs[Keys.SET_PAUSE_BT] ?: true,
+            resumeOnReconnect = prefs[Keys.SET_RESUME_RECONNECT] ?: false,
+            autoScanNewSongs = prefs[Keys.SET_AUTO_SCAN] ?: true,
+            rememberVolumePerOutput = prefs[Keys.SET_REMEMBER_VOL] ?: true,
+            headsetMultiTapEnabled = prefs[Keys.SET_HEADSET_MULTITAP] ?: true,
+            pocketModeEnabled = prefs[Keys.SET_POCKET_MODE] ?: false,
         )
     }
 
@@ -234,6 +294,49 @@ class PreferencesRepository(private val context: Context) {
         prefs[Keys.LAST_BACKUP_MS] ?: 0L
     }
 
+    // EQ personalizado guardado por ID de canción
+    val perTrackEqFlow: Flow<Map<Long, List<Float>>> = context.retumberoDataStore.data.map { prefs ->
+        val raw = prefs[Keys.PER_TRACK_EQ_JSON]
+        if (raw.isNullOrBlank()) emptyMap()
+        else runCatching { json.decodeFromString<Map<Long, List<Float>>>(raw) }.getOrDefault(emptyMap())
+    }
+
+    // Mapa de género -> nombre de EqPreset (null = "Sin cambio")
+    val genrePresetMapFlow: Flow<Map<String, String?>> = context.retumberoDataStore.data.map { prefs ->
+        val raw = prefs[Keys.GENRE_PRESET_MAP_JSON]
+        if (raw.isNullOrBlank()) defaultGenrePresetMap()
+        else runCatching { json.decodeFromString<Map<String, String?>>(raw) }.getOrDefault(defaultGenrePresetMap())
+    }
+
+    // Memoria de volumen por tipo de salida de audio
+    val outputVolumeMapFlow: Flow<Map<String, Int>> = context.retumberoDataStore.data.map { prefs ->
+        val raw = prefs[Keys.OUTPUT_VOLUME_MAP_JSON]
+        if (raw.isNullOrBlank()) emptyMap()
+        else runCatching { json.decodeFromString<Map<String, Int>>(raw) }.getOrDefault(emptyMap())
+    }
+
+    val lastScanTimestampMsFlow: Flow<Long> = context.retumberoDataStore.data.map { prefs ->
+        prefs[Keys.LAST_SCAN_MS] ?: 0L
+    }
+
+    // Mapa trackId -> timestamp (ms) en que se descubrió como nueva para mantener insignia 7 días
+    val knownTrackDiscoveredFlow: Flow<Map<Long, Long>> = context.retumberoDataStore.data.map { prefs ->
+        val raw = prefs[Keys.KNOWN_TRACK_DISCOVERED_JSON]
+        if (raw.isNullOrBlank()) emptyMap()
+        else runCatching { json.decodeFromString<Map<Long, Long>>(raw) }.getOrDefault(emptyMap())
+    }
+
+    private fun defaultGenrePresetMap(): Map<String, String?> = mapOf(
+        "Bachata" to EqPreset.BACHATA.name,
+        "Merengue" to EqPreset.MERENGUE.name,
+        "Salsa" to EqPreset.MERENGUE.name,
+        "Dembow" to EqPreset.HEAVY_BASS.name,
+        "Urbano" to EqPreset.URBANO.name,
+        "Reggaetón" to EqPreset.URBANO.name,
+        "Balada" to EqPreset.BALADA.name,
+        "Electrónica" to EqPreset.HEAVY_BASS.name,
+    )
+
     suspend fun setTutorialSeen(seen: Boolean) {
         context.retumberoDataStore.edit { it[Keys.TUTORIAL_SEEN] = seen }
     }
@@ -243,6 +346,8 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.EQ_ENABLED] = state.enabled
             prefs[Keys.EQ_PRESET] = state.preset.name
             prefs[Keys.EQ_BANDS] = state.bandGainsDb.joinToString(",")
+            prefs[Keys.EQ_PRO_MODE] = state.isProMode
+            prefs[Keys.EQ_PRO_BANDS] = state.proBandGainsDb.joinToString(",")
             prefs[Keys.EQ_BASS_BOOST] = state.bassBoostPercent
             prefs[Keys.EQ_VIRTUALIZER] = state.virtualizerPercent
         }
@@ -264,6 +369,8 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.FX_BALANCE] = state.balance
             prefs[Keys.FX_SUBWOOFER_MODE] = state.subwooferMode
             prefs[Keys.FX_SUBWOOFER_PCT] = state.subwooferLevelPercent
+            prefs[Keys.FX_VOCAL_REMOVER_ENABLED] = state.vocalRemoverEnabled
+            prefs[Keys.FX_VOCAL_REMOVER_PCT] = state.vocalRemoverPercent
         }
     }
 
@@ -276,10 +383,13 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.SET_GAPLESS] = settings.gaplessPlayback
             prefs[Keys.SET_CROSSFADE] = settings.crossfadeSeconds
             prefs[Keys.SET_SLEEP_TIMER] = settings.sleepTimerMinutes
+            prefs[Keys.SET_SLEEP_END_TRACK] = settings.sleepEndOfTrack
+            prefs[Keys.SET_SLEEP_FADE_OUT] = settings.sleepFadeOutVolume
             prefs[Keys.SET_KEEP_SCREEN_ON] = settings.keepScreenOn
             prefs[Keys.SET_SHOW_LYRICS] = settings.showLyrics
             prefs[Keys.SET_HIGH_QUALITY] = settings.highAudioQuality
             prefs[Keys.SET_SORT] = settings.sortOption.name
+            prefs[Keys.SET_GENRE_FILTER] = settings.genreFilter
             prefs[Keys.SET_NOTIFICATIONS] = settings.playbackNotifications
             prefs[Keys.SET_EVEN_VOLUME] = settings.evenVolumeEnabled
             prefs[Keys.SET_SHAKE_SKIP] = settings.shakeToChangeEnabled
@@ -287,6 +397,18 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.SET_FLOATING_PLAYER] = settings.floatingPlayerEnabled
             prefs[Keys.SET_SPEED] = settings.playbackSpeed
             prefs[Keys.SET_PITCH] = settings.playbackPitchSemitones
+            prefs[Keys.SET_PER_SONG_EQ] = settings.perSongEqEnabled
+            prefs[Keys.SET_AUTO_GENRE_EQ] = settings.autoGenreEqEnabled
+            prefs[Keys.SET_TOUCHLESS_NEXT] = settings.touchlessNextEnabled
+            prefs[Keys.SET_TOUCHLESS_PREV] = settings.touchlessPrevEnabled
+            prefs[Keys.SET_TOUCHLESS_SENS] = settings.touchlessSensitivity.name
+            prefs[Keys.SET_PAUSE_WIRED] = settings.pauseOnWiredUnplug
+            prefs[Keys.SET_PAUSE_BT] = settings.pauseOnBluetoothDisconnect
+            prefs[Keys.SET_RESUME_RECONNECT] = settings.resumeOnReconnect
+            prefs[Keys.SET_AUTO_SCAN] = settings.autoScanNewSongs
+            prefs[Keys.SET_REMEMBER_VOL] = settings.rememberVolumePerOutput
+            prefs[Keys.SET_HEADSET_MULTITAP] = settings.headsetMultiTapEnabled
+            prefs[Keys.SET_POCKET_MODE] = settings.pocketModeEnabled
         }
     }
 
@@ -294,6 +416,88 @@ class PreferencesRepository(private val context: Context) {
         saveEqualizer(EqualizerState())
         saveSoundEffects(SoundEffectsState())
         saveSettings(AppSettings())
+    }
+
+    suspend fun saveTrackEq(trackId: Long, gains10: List<Float>) {
+        context.retumberoDataStore.edit { prefs ->
+            val current = prefs[Keys.PER_TRACK_EQ_JSON]?.let {
+                runCatching { json.decodeFromString<Map<Long, List<Float>>>(it) }.getOrDefault(emptyMap())
+            }.orEmpty().toMutableMap()
+            current[trackId] = gains10
+            prefs[Keys.PER_TRACK_EQ_JSON] = json.encodeToString(current)
+        }
+    }
+
+    suspend fun removeTrackEq(trackId: Long) {
+        context.retumberoDataStore.edit { prefs ->
+            val current = prefs[Keys.PER_TRACK_EQ_JSON]?.let {
+                runCatching { json.decodeFromString<Map<Long, List<Float>>>(it) }.getOrDefault(emptyMap())
+            }.orEmpty().toMutableMap()
+            current.remove(trackId)
+            prefs[Keys.PER_TRACK_EQ_JSON] = json.encodeToString(current)
+        }
+    }
+
+    suspend fun clearAllTrackEq() {
+        context.retumberoDataStore.edit { prefs ->
+            prefs.remove(Keys.PER_TRACK_EQ_JSON)
+        }
+    }
+
+    suspend fun saveGenrePreset(genreName: String, presetNameOrNull: String?) {
+        context.retumberoDataStore.edit { prefs ->
+            val current = prefs[Keys.GENRE_PRESET_MAP_JSON]?.let {
+                runCatching { json.decodeFromString<Map<String, String?>>(it) }.getOrDefault(defaultGenrePresetMap())
+            }.orEmpty().toMutableMap()
+            current[genreName] = presetNameOrNull
+            prefs[Keys.GENRE_PRESET_MAP_JSON] = json.encodeToString(current)
+        }
+    }
+
+    suspend fun saveOutputVolume(categoryKey: String, percent: Int) {
+        context.retumberoDataStore.edit { prefs ->
+            val current = prefs[Keys.OUTPUT_VOLUME_MAP_JSON]?.let {
+                runCatching { json.decodeFromString<Map<String, Int>>(it) }.getOrDefault(emptyMap())
+            }.orEmpty().toMutableMap()
+            current[categoryKey] = percent.coerceIn(5, 100)
+            prefs[Keys.OUTPUT_VOLUME_MAP_JSON] = json.encodeToString(current)
+        }
+    }
+
+    suspend fun recordDiscoveredTracks(trackIds: List<Long>, isInitialBaseline: Boolean) {
+        val now = System.currentTimeMillis()
+        context.retumberoDataStore.edit { prefs ->
+            val existing = prefs[Keys.KNOWN_TRACK_DISCOVERED_JSON]?.let {
+                runCatching { json.decodeFromString<Map<Long, Long>>(it) }.getOrDefault(emptyMap())
+            }.orEmpty().toMutableMap()
+            val sevenDaysMs = 7L * 24L * 3600L * 1000L
+            // Mantener registros vigentes (conocidas antiguas marcan timestamp 1L para no mostrarse como NUEVA)
+            trackIds.forEach { id ->
+                if (!existing.containsKey(id)) {
+                    existing[id] = if (isInitialBaseline) 1L else now
+                }
+            }
+            // Limpiar marcas de "NUEVA" que excedan 7 días convirtiéndolas en vistas antiguas
+            existing.keys.toList().forEach { id ->
+                val ts = existing[id] ?: 1L
+                if (ts > 1L && now - ts > sevenDaysMs) {
+                    existing[id] = 1L
+                }
+            }
+            prefs[Keys.KNOWN_TRACK_DISCOVERED_JSON] = json.encodeToString(existing)
+            prefs[Keys.LAST_SCAN_MS] = now
+        }
+    }
+
+    suspend fun acknowledgeAllNewSongs() {
+        val now = System.currentTimeMillis()
+        context.retumberoDataStore.edit { prefs ->
+            val existing = prefs[Keys.KNOWN_TRACK_DISCOVERED_JSON]?.let {
+                runCatching { json.decodeFromString<Map<Long, Long>>(it) }.getOrDefault(emptyMap())
+            }.orEmpty().mapValues { 1L }
+            prefs[Keys.KNOWN_TRACK_DISCOVERED_JSON] = json.encodeToString(existing)
+            prefs[Keys.LAST_SCAN_MS] = now
+        }
     }
 
     suspend fun toggleFavorite(trackId: Long) {
@@ -346,7 +550,6 @@ class PreferencesRepository(private val context: Context) {
             val list = prefs[Keys.HISTORY_JSON]?.let {
                 runCatching { json.decodeFromString<List<PlaybackHistoryItem>>(it) }.getOrDefault(emptyList())
             }.orEmpty().toMutableList()
-            // Avoid consecutive duplicate within 2 minutes
             val head = list.firstOrNull()
             if (head != null && head.trackId == track.id && (now - head.playedAtMs) < 120_000L) {
                 list[0] = head.copy(playedAtMs = now)
@@ -422,6 +625,9 @@ class PreferencesRepository(private val context: Context) {
             hiddenFolders = hiddenFoldersFlow.first(),
             metadataOverrides = metadataOverridesFlow.first().values.toList(),
             alarmConfig = alarmConfigFlow.first(),
+            perTrackEqGains = perTrackEqFlow.first(),
+            genrePresetMap = genrePresetMapFlow.first(),
+            outputVolumes = outputVolumeMapFlow.first(),
         )
         context.retumberoDataStore.edit { it[Keys.LAST_BACKUP_MS] = now }
         return json.encodeToString(bundle)
@@ -439,6 +645,15 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.FAVORITE_IDS] = bundle.favoriteIds.joinToString(",")
             prefs[Keys.HIDDEN_FOLDERS_JSON] = json.encodeToString(bundle.hiddenFolders)
             prefs[Keys.METADATA_OVERRIDES_JSON] = json.encodeToString(bundle.metadataOverrides)
+            if (bundle.perTrackEqGains.isNotEmpty()) {
+                prefs[Keys.PER_TRACK_EQ_JSON] = json.encodeToString(bundle.perTrackEqGains)
+            }
+            if (bundle.genrePresetMap.isNotEmpty()) {
+                prefs[Keys.GENRE_PRESET_MAP_JSON] = json.encodeToString(bundle.genrePresetMap)
+            }
+            if (bundle.outputVolumes.isNotEmpty()) {
+                prefs[Keys.OUTPUT_VOLUME_MAP_JSON] = json.encodeToString(bundle.outputVolumes)
+            }
         }
         return true
     }

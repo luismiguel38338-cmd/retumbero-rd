@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Settings
@@ -51,6 +53,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -80,10 +83,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.audio.PlaybackUiState
+import com.example.model.EqPreset
+import com.example.model.EqualizerState
 import com.example.model.RepeatModeState
 import com.example.model.UserPlaylist
+import com.example.model.computeMiniEqBandsFrom10
 import com.example.ui.components.AlbumArtImage
 import com.example.ui.components.ColorfulSpectrumVisualizer
+import com.example.ui.components.VerticalEqSlider
 import com.example.ui.components.formatDurationMs
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalRetumberoColors
@@ -121,12 +128,19 @@ fun PlayerScreen(
     onNavigateFloatingPlayer: () -> Unit,
     onNavigateSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    equalizerState: EqualizerState = EqualizerState(),
+    onMiniEqBandChange: (Int, Float) -> Unit = { _, _ -> },
+    onSelectEqPreset: (EqPreset) -> Unit = {},
+    onNavigateAbRepeat: () -> Unit = {},
+    onNavigateVocalRemover: () -> Unit = {},
+    onNavigateSongCutter: (Long?) -> Unit = {},
 ) {
     val colors = LocalRetumberoColors.current
     val track = playbackState.currentTrack
 
     var menuExpanded by remember { mutableStateOf(false) }
     var showingLyricsPanel by remember { mutableStateOf(false) }
+    var showMiniEq by remember { mutableStateOf(false) }
     var showAddPlaylistDialog by remember { mutableStateOf(false) }
 
     val durationMs = playbackState.durationMs.coerceAtLeast(1L)
@@ -252,6 +266,36 @@ fun PlayerScreen(
                             onClick = {
                                 menuExpanded = false
                                 onNavigatePartyMode()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Repetir A–B", color = colors.textPrimary) },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Repeat, null, tint = colors.accentBright)
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onNavigateAbRepeat()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Quita la voz (Modo Pista)", color = colors.textPrimary) },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.RecordVoiceOver, null, tint = colors.accent)
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onNavigateVocalRemover()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Recortar canción", color = colors.textPrimary) },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.ContentCut, null, tint = colors.accentBright)
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onNavigateSongCutter(track?.id)
                             },
                         )
                         DropdownMenuItem(
@@ -560,35 +604,103 @@ fun PlayerScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Favorite Heart & optional Lyrics toggle row (matching PDF page 3)
+            // Favorito, Mini Ecualizador, A-B, Modo Pista y Letra (Pantalla 52)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (showLyricsSetting) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (showLyricsSetting) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (showingLyricsPanel) colors.accent.copy(alpha = 0.2f) else colors.surfaceElevated)
+                                .clickable { showingLyricsPanel = !showingLyricsPanel }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lyrics,
+                                contentDescription = "Ver letra",
+                                tint = if (showingLyricsPanel) colors.accent else colors.textSecondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (showingLyricsPanel) "Portada" else "Letra",
+                                color = if (showingLyricsPanel) colors.accent else colors.textSecondary,
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { showingLyricsPanel = !showingLyricsPanel }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .background(if (showMiniEq) colors.accent else colors.surfaceElevated)
+                            .border(
+                                1.dp,
+                                if (showMiniEq) colors.accentBright else colors.border,
+                                RoundedCornerShape(10.dp),
+                            )
+                            .testTag("player_mini_eq_toggle")
+                            .clickable { showMiniEq = !showMiniEq }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Lyrics,
-                            contentDescription = "Ver letra",
-                            tint = if (showingLyricsPanel) colors.accent else colors.textSecondary,
-                            modifier = Modifier.size(20.dp),
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = "Mini ecualizador",
+                            tint = if (showMiniEq) Color.White else colors.accentBright,
+                            modifier = Modifier.size(16.dp),
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (showingLyricsPanel) "Portada" else "Letra",
-                            color = if (showingLyricsPanel) colors.accent else colors.textSecondary,
-                            fontSize = 12.sp,
+                            text = "Mini EQ",
+                            color = if (showMiniEq) Color.White else colors.textPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surfaceElevated)
+                            .testTag("player_ab_shortcut")
+                            .clickable(onClick = onNavigateAbRepeat)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "A–B",
+                            color = colors.accentBright,
+                            fontFamily = JetBrainsMonoFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surfaceElevated)
+                            .testTag("player_vocal_remover_shortcut")
+                            .clickable(onClick = onNavigateVocalRemover)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Pista",
+                            color = colors.textPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                 }
 
                 Column(
@@ -596,20 +708,109 @@ fun PlayerScreen(
                         .clip(RoundedCornerShape(12.dp))
                         .testTag("player_favorite_button")
                         .clickable(enabled = track != null, onClick = onToggleFavorite)
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
                         imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
                         contentDescription = "Favorito",
                         tint = if (isFavorite) colors.accentBright else colors.accent,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(22.dp),
                     )
                     Text(
                         text = stringResource(R.string.favorite_label),
                         color = if (isFavorite) colors.accentBright else colors.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                     )
+                }
+            }
+
+            // Panel deslizable de Mini Ecualizador (5 bandas macro + presets + acceso completo)
+            AnimatedVisibility(visible = showMiniEq) {
+                val miniLabels = listOf("Bajos", "Med.B", "Medios", "Med.A", "Brillos")
+                val miniValues = computeMiniEqBandsFrom10(equalizerState.bandGainsDb)
+                val panelShape = RoundedCornerShape(14.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 6.dp)
+                        .clip(panelShape)
+                        .background(colors.surfaceElevated)
+                        .border(1.dp, colors.accent.copy(alpha = 0.5f), panelShape)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "MINI ECUALIZADOR",
+                            color = colors.accentBright,
+                            fontFamily = JetBrainsMonoFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(EqPreset.BACHATA, EqPreset.FLAT, EqPreset.URBANO).forEach { preset ->
+                                val active = equalizerState.preset == preset
+                                Text(
+                                    text = preset.label,
+                                    color = if (active) Color.White else colors.textSecondary,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (active) colors.accent else colors.surface)
+                                        .clickable { onSelectEqPreset(preset) }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(104.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        miniLabels.forEachIndexed { idx, lbl ->
+                            VerticalEqSlider(
+                                label = lbl,
+                                gainDb = miniValues.getOrElse(idx) { 0f },
+                                enabled = equalizerState.enabled,
+                                onGainChange = { db -> onMiniEqBandChange(idx, db) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxSize(),
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.accent.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                            .testTag("mini_eq_open_full_btn")
+                            .clickable(onClick = onNavigateEqualizer)
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Ecualizador completo",
+                            color = colors.accentBright,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
         }

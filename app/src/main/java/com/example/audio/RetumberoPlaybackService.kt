@@ -2,7 +2,9 @@ package com.example.audio
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -30,14 +32,29 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+/** Clasificador de toques múltiples del botón de los audífonos (1=Play/Pausa, 2=Siguiente, 3=Anterior). */
+enum class HeadsetTapAction {
+    PLAY_PAUSE,
+    NEXT_TRACK,
+    PREVIOUS_TRACK,
+}
+
+fun classifyHeadsetTapCount(tapCount: Int): HeadsetTapAction = when {
+    tapCount >= 3 -> HeadsetTapAction.PREVIOUS_TRACK
+    tapCount == 2 -> HeadsetTapAction.NEXT_TRACK
+    else -> HeadsetTapAction.PLAY_PAUSE
+}
+
 /**
- * MediaLibraryService supporting Android background playback, lock-screen controls,
- * and Android Auto browsable media tree + custom EQ/Retumbe quick buttons.
+ * Servicio MediaLibraryService para reproducción en segundo plano, controles de bloqueo,
+ * botones de audífonos y botones rápidos de Ecualizador / Retumbe.
  */
 @OptIn(UnstableApi::class)
 class RetumberoPlaybackService : MediaLibraryService() {
@@ -45,6 +62,10 @@ class RetumberoPlaybackService : MediaLibraryService() {
     private var mediaLibrarySession: MediaLibrarySession? = null
     private var exoPlayer: ExoPlayer? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    @Volatile private var headsetMultiTapEnabled = true
+    private var headsetTapCount = 0
+    private var headsetTapJob: Job? = null
 
     companion object {
         private const val ROOT_ID = "retumbero_root"
@@ -117,6 +138,11 @@ class RetumberoPlaybackService : MediaLibraryService() {
                 player.pauseAtEndOfMediaItems = !gapless
             }
         }
+        serviceScope.launch {
+            app.container.preferencesRepository.settingsFlow.collect { settings ->
+                headsetMultiTapEnabled = settings.headsetMultiTapEnabled
+            }
+        }
 
         val customButtons = listOf(
             CommandButton.Builder(CommandButton.ICON_RADIO)
@@ -143,6 +169,57 @@ class RetumberoPlaybackService : MediaLibraryService() {
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(sessionCommands)
                     .build()
+            }
+
+            override fun onMediaButtonEvent(
+                session: MediaSession,
+                controllerInfo: MediaSession.ControllerInfo,
+                intent: Intent,
+            ): Boolean {
+                if (!headsetMultiTapEnabled) {
+                    return super.onMediaButtonEvent(session, controllerInfo, intent)
+                }
+                val keyEvent: KeyEvent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+                }
+                if (keyEvent != null &&
+                    keyEvent.action == KeyEvent.ACTION_DOWN &&
+                    keyEvent.repeatCount == 0 &&
+                    (keyEvent.keyCode == KeyEvent.KEYCODE_HEADSETHOOK ||
+                        keyEvent.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                ) {
+                    headsetTapCount++
+                    headsetTapJob?.cancel()
+                    headsetTapJob = serviceScope.launch {
+                        delay(460L)
+                        val action = classifyHeadsetTapCount(headsetTapCount)
+                        headsetTapCount = 0
+                        when (action) {
+                            HeadsetTapAction.PLAY_PAUSE -> {
+                                if (player.isPlaying) player.pause() else player.play()
+                            }
+                            HeadsetTapAction.NEXT_TRACK -> {
+                                if (player.hasNextMediaItem()) {
+                                    player.seekToNextMediaItem()
+                                    if (!player.isPlaying) player.play()
+                                }
+                            }
+                            HeadsetTapAction.PREVIOUS_TRACK -> {
+                                if (player.hasPreviousMediaItem()) {
+                                    player.seekToPreviousMediaItem()
+                                    if (!player.isPlaying) player.play()
+                                } else {
+                                    player.seekTo(0L)
+                                }
+                            }
+                        }
+                    }
+                    return true
+                }
+                return super.onMediaButtonEvent(session, controllerInfo, intent)
             }
 
             override fun onCustomCommand(

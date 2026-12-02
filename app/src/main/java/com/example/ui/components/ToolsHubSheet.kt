@@ -21,30 +21,45 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BluetoothAudio
+import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FiberNew
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headset
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.PanTool
+import androidx.compose.material.icons.rounded.PhonelinkLock
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.SpeakerGroup
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Transform
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -84,36 +99,62 @@ fun ToolsHubSheet(
     val colors = LocalRetumberoColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val audioTools = listOf(
+    val audioProTools = listOf(
+        ToolEntry("Equipo Chipeo", Icons.Rounded.SpeakerGroup, RetumberoRoute.EquipoMusicologo, "tool_musicologo"),
+        ToolEntry("El Bajo vivo", Icons.Rounded.SpeakerGroup, RetumberoRoute.ElBajo, "tool_el_bajo"),
         ToolEntry("Conexión y bajo", Icons.Rounded.BluetoothAudio, RetumberoRoute.SubwooferConnection, "tool_subwoofer"),
+        ToolEntry("Analizador RTA", Icons.Rounded.GraphicEq, RetumberoRoute.RtaAnalyzer, "tool_rta"),
+        ToolEntry("EQ por canción", Icons.Rounded.MusicNote, RetumberoRoute.EqPerSong, "tool_eq_song"),
+        ToolEntry("EQ auto género", Icons.Rounded.AutoAwesome, RetumberoRoute.AutoGenreEq, "tool_auto_genre"),
+        ToolEntry("Quita la voz", Icons.Rounded.RecordVoiceOver, RetumberoRoute.VocalRemover, "tool_vocal_remover"),
+        ToolEntry("Repetir A–B", Icons.Rounded.Repeat, RetumberoRoute.AbRepeat, "tool_ab_repeat"),
+        ToolEntry("Volumen parejo", Icons.Rounded.GraphicEq, RetumberoRoute.EvenVolume, "tool_even_vol"),
+    )
+
+    val partyCarMicTools = listOf(
         ToolEntry("Modo Fiesta", Icons.Rounded.AutoAwesome, RetumberoRoute.PartyMode, "tool_party"),
+        ToolEntry("Micrófono vivo", Icons.Rounded.Mic, RetumberoRoute.LiveMic, "tool_live_mic"),
         ToolEntry("Prueba bocinas", Icons.Rounded.Speaker, RetumberoRoute.SpeakerTest, "tool_speaker"),
         ToolEntry("Modo Carro", Icons.Rounded.DirectionsCar, RetumberoRoute.CarMode, "tool_car"),
         ToolEntry("Android Auto", Icons.Rounded.DirectionsCar, RetumberoRoute.AndroidAuto, "tool_auto"),
-        ToolEntry("Volumen parejo", Icons.Rounded.GraphicEq, RetumberoRoute.EvenVolume, "tool_even_vol"),
         ToolEntry("Velocidad y tono", Icons.Rounded.Speed, RetumberoRoute.SpeedPitch, "tool_speed"),
         ToolEntry("Enviar a la TV", Icons.Rounded.Cast, RetumberoRoute.CastToTv, "tool_tv"),
         ToolEntry("Mini flotante", Icons.Rounded.PictureInPictureAlt, RetumberoRoute.FloatingPlayer, "tool_floating"),
+        ToolEntry("Busca con voz", Icons.Rounded.Mic, RetumberoRoute.VoiceSearch, "tool_voice_search"),
     )
 
-    val libraryTools = listOf(
+    val smartLibraryTools = listOf(
+        ToolEntry("Por género", Icons.Rounded.Category, RetumberoRoute.GenresExplore, "tool_genres"),
+        ToolEntry("Canciones nuevas", Icons.Rounded.FiberNew, RetumberoRoute.NewSongsScan, "tool_new_songs"),
+        ToolEntry("Ordenar lista", Icons.AutoMirrored.Rounded.Sort, RetumberoRoute.SortLibrary, "tool_sort_library"),
+        ToolEntry("Recortar canción", Icons.Rounded.ContentCut, RetumberoRoute.SongCutter(currentTrackId), "tool_song_cutter"),
+        ToolEntry("Crear tono", Icons.Rounded.ContentCut, RetumberoRoute.RingtoneMaker(currentTrackId), "tool_ringtone"),
         ToolEntry("Mis carpetas", Icons.Rounded.Folder, RetumberoRoute.Folders, "tool_folders"),
         ToolEntry("Videos", Icons.Rounded.VideoLibrary, RetumberoRoute.Videos, "tool_videos"),
         ToolEntry("Carpetas ocultas", Icons.Rounded.FolderOff, RetumberoRoute.HiddenFolders, "tool_hidden"),
         ToolEntry("Editar canción", Icons.Rounded.Edit, RetumberoRoute.EditTrack(currentTrackId), "tool_edit"),
-        ToolEntry("Limpiar duplicados", Icons.Rounded.CleaningServices, RetumberoRoute.DuplicateCleaner, "tool_duplicates"),
+        ToolEntry("Duplicados", Icons.Rounded.CleaningServices, RetumberoRoute.DuplicateCleaner, "tool_duplicates"),
         ToolEntry("Portadas auto", Icons.Rounded.ImageSearch, RetumberoRoute.AutoCoverArt, "tool_covers"),
         ToolEntry("Convertidor", Icons.Rounded.Transform, RetumberoRoute.Converter, "tool_converter"),
-        ToolEntry("Compartir", Icons.Rounded.Share, RetumberoRoute.ShareTrack(currentTrackId), "tool_share"),
+    )
+
+    val automationTools = listOf(
+        ToolEntry("Control sin tocar", Icons.Rounded.PanTool, RetumberoRoute.TouchlessControl, "tool_touchless"),
+        ToolEntry("Modo bolsillo", Icons.Rounded.PhonelinkLock, RetumberoRoute.PocketMode, "tool_pocket"),
+        ToolEntry("Pausa desconectar", Icons.Rounded.BluetoothDisabled, RetumberoRoute.DisconnectPause, "tool_disconnect"),
+        ToolEntry("Botones audífono", Icons.Rounded.Headset, RetumberoRoute.HeadsetButtons, "tool_headset"),
+        ToolEntry("Volumen memoria", Icons.AutoMirrored.Rounded.VolumeUp, RetumberoRoute.VolumeMemory, "tool_volume_memory"),
+        ToolEntry("Agita cambiar", Icons.Rounded.Vibration, RetumberoRoute.ShakeToSkip, "tool_shake"),
     )
 
     val utilityTools = listOf(
-        ToolEntry("Crear tono", Icons.Rounded.ContentCut, RetumberoRoute.RingtoneMaker(currentTrackId), "tool_ringtone"),
+        ToolEntry("Temporizador", Icons.Rounded.NightsStay, RetumberoRoute.SleepTimer, "tool_sleep_timer"),
+        ToolEntry("Widget inicio", Icons.Rounded.Widgets, RetumberoRoute.WidgetGuide, "tool_widget_guide"),
         ToolEntry("Grabadora voz", Icons.Rounded.Mic, RetumberoRoute.VoiceRecorder, "tool_recorder"),
         ToolEntry("Despertador", Icons.Rounded.Alarm, RetumberoRoute.MusicAlarm, "tool_alarm"),
-        ToolEntry("Agita cambiar", Icons.Rounded.Vibration, RetumberoRoute.ShakeToSkip, "tool_shake"),
         ToolEntry("Último sonado", Icons.Rounded.History, RetumberoRoute.History, "tool_history"),
         ToolEntry("Sigue donde ibas", Icons.Rounded.PlayCircleOutline, RetumberoRoute.ResumeListening, "tool_resume"),
+        ToolEntry("Compartir", Icons.Rounded.Share, RetumberoRoute.ShareTrack(currentTrackId), "tool_share"),
         ToolEntry("Copia seguridad", Icons.Rounded.Backup, RetumberoRoute.BackupRestore, "tool_backup"),
     )
 
@@ -145,7 +186,7 @@ fun ToolsHubSheet(
                         letterSpacing = 1.2.sp,
                     )
                     Text(
-                        text = "Todas las funciones extra",
+                        text = "Todas las funciones",
                         color = colors.textPrimary,
                         fontFamily = SpaceGroteskFamily,
                         fontWeight = FontWeight.Bold,
@@ -173,17 +214,27 @@ fun ToolsHubSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            ToolSection("AUDIO, CARRO Y POTENCIA", audioTools, onSelect = {
+            ToolSection("AUDIO PRO Y EQUIPO", audioProTools, onSelect = {
                 onDismiss()
                 onNavigate(it)
             })
             Spacer(modifier = Modifier.height(14.dp))
-            ToolSection("MÚSICA, ARCHIVOS Y VIDEOS", libraryTools, onSelect = {
+            ToolSection("FIESTA, CARRO Y VOZ", partyCarMicTools, onSelect = {
                 onDismiss()
                 onNavigate(it)
             })
             Spacer(modifier = Modifier.height(14.dp))
-            ToolSection("UTILIDADES Y REPRODUCTOR", utilityTools, onSelect = {
+            ToolSection("BIBLIOTECA INTELIGENTE", smartLibraryTools, onSelect = {
+                onDismiss()
+                onNavigate(it)
+            })
+            Spacer(modifier = Modifier.height(14.dp))
+            ToolSection("AUTOMATIZACIÓN Y HARDWARE", automationTools, onSelect = {
+                onDismiss()
+                onNavigate(it)
+            })
+            Spacer(modifier = Modifier.height(14.dp))
+            ToolSection("SISTEMA, COPIAS Y WIDGET", utilityTools, onSelect = {
                 onDismiss()
                 onNavigate(it)
             })

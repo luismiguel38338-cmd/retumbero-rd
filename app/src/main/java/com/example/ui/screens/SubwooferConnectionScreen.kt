@@ -89,6 +89,7 @@ fun SubwooferConnectionScreen(
     onOpenSettings: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenElBajo: () -> Unit = {},
 ) {
     val colors = LocalRetumberoColors.current
     var draftEnabled by remember(fxState.subwooferMode) { mutableStateOf(fxState.subwooferMode) }
@@ -429,6 +430,22 @@ fun SubwooferConnectionScreen(
                 ) {
                     Text("APLICAR CAMBIOS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = onOpenElBajo,
+                border = BorderStroke(1.2.dp, colors.accentBright),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("subwoofer_open_el_bajo_button"),
+            ) {
+                Icon(Icons.Rounded.SpeakerGroup, null, tint = colors.accentBright, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("VER EL BAJO EN VIVO", color = colors.accentBright, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
             }
 
             Spacer(modifier = Modifier.height(22.dp))

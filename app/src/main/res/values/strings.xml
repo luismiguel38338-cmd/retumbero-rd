@@ -27,5 +27,8 @@
     <string name="tab_albums">Álbumes</string>
     <string name="tab_artists">Artistas</string>
     <string name="tab_playlists">Listas</string>
+    <string name="tab_genres">Géneros</string>
     <string name="settings_title">Ajustes</string>
+    <string name="widget_large_desc">Retumbero RD — Widget completo (4×2) con Modo Retumbe</string>
+    <string name="widget_compact_desc">Retumbero RD — Widget compacto (4×1)</string>
 </resources>

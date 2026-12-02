@@ -83,15 +83,17 @@ class AudioEffectsManager(
             settings = settings,
         )
 
+        val masterActive = equalizer.enabled
+
         runCatching {
             bassBoost?.let { bb ->
-                val enabled = effects.retumbeMode || effects.subwooferMode || effects.bassBoostEnabled || equalizer.enabled
+                val enabled = masterActive && (effects.retumbeMode || effects.subwooferMode || effects.bassBoostEnabled)
                 val pct = when {
+                    !masterActive -> 0
                     effects.retumbeMode -> max(effects.bassBoostPercent, 95)
                     effects.subwooferMode -> max(effects.subwooferLevelPercent, effects.bassBoostPercent)
                     effects.bassBoostEnabled -> effects.bassBoostPercent
-                    equalizer.enabled -> equalizer.bassBoostPercent
-                    else -> 0
+                    else -> equalizer.bassBoostPercent
                 }
                 bb.enabled = enabled && pct > 0
                 if (bb.enabled && bb.strengthSupported) {
@@ -103,11 +105,11 @@ class AudioEffectsManager(
         runCatching {
             virtualizer?.let { virt ->
                 val pct = when {
+                    !masterActive -> 0
                     effects.surroundEnabled -> effects.surroundPercent
-                    equalizer.enabled -> equalizer.virtualizerPercent
-                    else -> 0
+                    else -> equalizer.virtualizerPercent
                 }
-                virt.enabled = pct > 0
+                virt.enabled = masterActive && pct > 0
                 if (virt.enabled && virt.strengthSupported) {
                     virt.setStrength(((pct.coerceIn(0, 100) / 100f) * 1000f).toInt().toShort())
                 }
@@ -116,7 +118,7 @@ class AudioEffectsManager(
 
         runCatching {
             presetReverb?.let { rev ->
-                val active = effects.reverbEnabled && effects.reverbPercent > 0
+                val active = masterActive && effects.reverbEnabled && effects.reverbPercent > 0
                 rev.enabled = active
                 if (active) {
                     rev.preset = effects.reverbType.androidPreset
@@ -126,7 +128,7 @@ class AudioEffectsManager(
 
         runCatching {
             loudnessEnhancer?.let { le ->
-                val active = effects.retumbeMode || (effects.volumeAmpEnabled && effects.volumeAmpPercent > 0)
+                val active = masterActive && (effects.retumbeMode || (effects.volumeAmpEnabled && effects.volumeAmpPercent > 0))
                 le.enabled = active
                 if (active) {
                     val safeScale = (settings.safeVolumeLimitPercent.coerceIn(50, 100) / 100f)

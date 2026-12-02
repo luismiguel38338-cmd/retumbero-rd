@@ -108,9 +108,53 @@ data class AutoCoverResultItem(
     val coverUri: Uri,
 )
 
+data class GenreSummary(
+    val name: String,
+    val trackCount: Int,
+    val sampleArtUri: Uri? = null,
+)
+
+@kotlinx.serialization.Serializable
+enum class OutputRouteCategory(val label: String, val defaultPercent: Int) {
+    WIRED_HEADPHONES("Audífonos de cable", 65),
+    BLUETOOTH_AUDIO("Bluetooth", 75),
+    CAR_BLUETOOTH("Radio del carro", 85),
+    SPEAKER("Bocina del teléfono", 80),
+}
+
+data class AbLoopState(
+    val startMs: Long? = null,
+    val endMs: Long? = null,
+    val repeatCount: Int = 0,
+) {
+    val isActive: Boolean
+        get() = startMs != null && endMs != null && endMs > startMs + 500L
+}
+
+data class RtaAdviceItem(
+    val freqHz: Int,
+    val label: String,
+    val deltaDb: Float,
+    val message: String,
+)
+
+data class RtaMeasurementState(
+    val isListening: Boolean = false,
+    val spectrum31: List<Float> = List(EQ_PRO_FREQUENCIES_HZ.size) { 0f },
+    val advice: List<RtaAdviceItem> = emptyList(),
+    val suggestedProGains: List<Float> = emptyList(),
+    val peakDbLabel: String = "0 dB",
+)
+
+data class SongCutterResult(
+    val success: Boolean,
+    val message: String,
+    val outputUri: Uri? = null,
+)
+
 @Serializable
 data class RetumberoBackupBundle(
-    val version: Int = 1,
+    val version: Int = 2,
     val createdAtMs: Long,
     val equalizer: EqualizerState,
     val effects: SoundEffectsState,
@@ -120,4 +164,8 @@ data class RetumberoBackupBundle(
     val hiddenFolders: Set<String>,
     val metadataOverrides: List<TrackMetadataOverride>,
     val alarmConfig: MusicAlarmConfig,
+    val perTrackEqGains: Map<Long, List<Float>> = emptyMap(),
+    val genrePresetMap: Map<String, String?> = emptyMap(),
+    val outputVolumes: Map<String, Int> = emptyMap(),
 )
+

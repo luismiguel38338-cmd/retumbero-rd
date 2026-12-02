@@ -7,6 +7,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,10 +42,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -53,9 +56,8 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Screen 12 (PDF page 13): PANTALLA DE BIENVENIDA.
- * Flame + musical note logo, RETUMBERO RD, "Que tu música retumbe", and animated orange bars.
- * Zero version/footer text.
+ * Pantalla 12: BIENVENIDA — Emblema de bocina con flama, RETUMBERO RD,
+ * "Que tu música retumbe" y barras naranjas animadas. Sin texto de versión al pie.
  */
 @Composable
 fun SplashScreen(
@@ -103,78 +105,26 @@ fun SplashScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // Flame + Musical Note Canvas Logo matching PDF page 13
-            Canvas(modifier = Modifier.size(168.dp)) {
-                val w = size.width
-                val h = size.height
-
-                // Soft orange radial aura behind emblem
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            colors.accent.copy(alpha = 0.28f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(w * 0.5f, h * 0.54f),
-                        radius = w * 0.56f,
+            // Emblema oficial: bocina con flama naranja-rojo sobre fondo carbón
+            Box(
+                modifier = Modifier
+                    .size(164.dp)
+                    .shadow(
+                        elevation = 28.dp,
+                        shape = RoundedCornerShape(36.dp),
+                        ambientColor = colors.accent.copy(alpha = 0.45f),
+                        spotColor = colors.accentBright.copy(alpha = 0.55f),
                     )
-                )
-
-                // Left Flame silhouette
-                val flamePath = Path().apply {
-                    moveTo(w * 0.44f, h * 0.10f)
-                    cubicTo(w * 0.38f, h * 0.26f, w * 0.56f, h * 0.32f, w * 0.52f, h * 0.48f)
-                    cubicTo(w * 0.50f, h * 0.62f, w * 0.54f, h * 0.78f, w * 0.46f, h * 0.88f)
-                    cubicTo(w * 0.24f, h * 0.84f, w * 0.16f, h * 0.62f, w * 0.26f, h * 0.42f)
-                    cubicTo(w * 0.32f, h * 0.30f, w * 0.36f, h * 0.20f, w * 0.44f, h * 0.10f)
-                    close()
-                }
-                drawPath(
-                    path = flamePath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(colors.accentBright, colors.accent, colors.accentDeep)
-                    ),
-                )
-                drawPath(
-                    path = flamePath,
-                    color = Color(0xFFFFB28A).copy(alpha = 0.6f),
-                    style = Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                )
-
-                // Musical Note overlapping Flame on the right
-                val stemX = w * 0.64f
-                val headCenter = Offset(w * 0.52f, h * 0.73f)
-
-                // Flag from stem top
-                val flagPath = Path().apply {
-                    moveTo(stemX, h * 0.18f)
-                    cubicTo(w * 0.82f, h * 0.26f, w * 0.86f, h * 0.42f, w * 0.74f, h * 0.56f)
-                    cubicTo(w * 0.77f, h * 0.42f, w * 0.72f, h * 0.34f, stemX, h * 0.30f)
-                    close()
-                }
-                drawPath(
-                    path = flagPath,
-                    brush = Brush.verticalGradient(listOf(colors.accentBright, colors.accent)),
-                )
-
-                // Stem
-                drawLine(
-                    brush = Brush.verticalGradient(listOf(colors.accentBright, colors.accent)),
-                    start = Offset(stemX, h * 0.18f),
-                    end = Offset(stemX, h * 0.73f),
-                    strokeWidth = w * 0.068f,
-                    cap = StrokeCap.Round,
-                )
-
-                // Note Head
-                drawOval(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFFFB07A), colors.accent, colors.accentDeep),
-                        center = Offset(headCenter.x - w * 0.03f, headCenter.y - h * 0.02f),
-                        radius = w * 0.22f,
-                    ),
-                    topLeft = Offset(headCenter.x - w * 0.16f, headCenter.y - h * 0.11f),
-                    size = Size(w * 0.29f, h * 0.22f),
+                    .clip(RoundedCornerShape(36.dp))
+                    .background(Color(0xFF161618))
+                    .border(1.5.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(36.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_retumbero_emblem),
+                    contentDescription = "Emblema Retumbero RD",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
 

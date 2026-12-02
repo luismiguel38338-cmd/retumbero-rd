@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -159,9 +163,22 @@ fun TutorialOverlay(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LuisMiguelCartoonAvatar(
-                    modifier = Modifier.size(92.dp),
-                )
+                Box(modifier = Modifier.size(92.dp)) {
+                    LuisMiguelCartoonAvatar(
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    // Emblema nuevo de bocina con flama como insignia oficial en el tutorial
+                    Image(
+                        painter = painterResource(id = R.drawable.img_retumbero_emblem),
+                        contentDescription = "Emblema Retumbero RD",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(1.dp, colors.accentBright, RoundedCornerShape(8.dp)),
+                    )
+                }
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
