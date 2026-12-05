@@ -154,7 +154,7 @@ data class SongCutterResult(
 
 @Serializable
 data class RetumberoBackupBundle(
-    val version: Int = 2,
+    val version: Int = 3,
     val createdAtMs: Long,
     val equalizer: EqualizerState,
     val effects: SoundEffectsState,
@@ -167,5 +167,6 @@ data class RetumberoBackupBundle(
     val perTrackEqGains: Map<Long, List<Float>> = emptyMap(),
     val genrePresetMap: Map<String, String?> = emptyMap(),
     val outputVolumes: Map<String, Int> = emptyMap(),
+    val bassEngine: BassEngineState = BassEngineState(),
 )
 

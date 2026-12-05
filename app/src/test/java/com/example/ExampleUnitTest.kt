@@ -8,10 +8,13 @@ import com.example.audio.RetumberoAudioProcessor
 import com.example.audio.classifyHeadsetTapCount
 import com.example.audio.computeRta31AdviceAndCurve
 import com.example.model.AppSettings
+import com.example.model.BassEngineState
 import com.example.model.EQ_FREQUENCIES_HZ
 import com.example.model.EQ_MAX_DB
 import com.example.model.EQ_MIN_DB
+import com.example.model.EQ_PRO_BAND_LABELS
 import com.example.model.EQ_PRO_FREQUENCIES_HZ
+import com.example.model.EQ_PRO_FREQUENCIES_HZ_DOUBLE
 import com.example.model.EqPreset
 import com.example.model.EqualizerState
 import com.example.model.LiveProcessorState
@@ -34,12 +37,36 @@ import kotlin.math.sin
 
 class ExampleUnitTest {
     @Test
-    fun all_presets_have_10_bands() {
+    fun all_presets_and_31_iso_bands_match_specification() {
         assertEquals(10, EQ_FREQUENCIES_HZ.size)
         assertEquals(31, EQ_PRO_FREQUENCIES_HZ.size)
+        assertEquals(31, EQ_PRO_FREQUENCIES_HZ_DOUBLE.size)
+        assertEquals(31, EQ_PRO_BAND_LABELS.size)
+        assertEquals(20.0, EQ_PRO_FREQUENCIES_HZ_DOUBLE.first(), 0.001)
+        assertEquals(31.5, EQ_PRO_FREQUENCIES_HZ_DOUBLE[2], 0.001)
+        assertEquals(20000.0, EQ_PRO_FREQUENCIES_HZ_DOUBLE.last(), 0.001)
+        assertEquals(-8f, EQ_MIN_DB, 0.001f)
+        assertEquals(8f, EQ_MAX_DB, 0.001f)
+
+        val expectedLabels = listOf("Plano", "Bajo", "Musicólogo", "Bachata", "Dembow", "Personalizado")
+        assertEquals(expectedLabels, EqPreset.entries.map { it.label })
+
         EqPreset.entries.forEach { preset ->
             assertEquals(10, preset.gainsDb.size)
+            assertEquals(31, preset.proGains31Db.size)
+            preset.proGains31Db.forEach { g ->
+                assertTrue("Ganancia fuera de rango ±8 dB en ${preset.label}: $g", g in EQ_MIN_DB..EQ_MAX_DB)
+            }
         }
+    }
+
+    @Test
+    fun bass_engine_defaults_match_reference_capture() {
+        val defaults = BassEngineState()
+        assertTrue(defaults.enabled)
+        assertEquals(100, defaults.intensityPercent)
+        assertEquals(45f, defaults.sweepHz, 0.001f)
+        assertEquals(50, defaults.widthPercent)
     }
 
     @Test
@@ -47,7 +74,7 @@ class ExampleUnitTest {
         val sampleRate = 48000
         val filter = BiquadFilter()
         filter.setSmoothTransitions(false)
-        filter.configurePeaking(sampleRate, 1000.0, 1.414, 12.0)
+        filter.configurePeaking(sampleRate, 1000.0, 1.414, 8.0)
 
         var peakOut = 0.0
         for (i in 0 until 2048) {
@@ -57,7 +84,7 @@ class ExampleUnitTest {
                 peakOut = maxOf(peakOut, abs(output))
             }
         }
-        assertTrue("Expected 1kHz boost > 0.75, was $peakOut", peakOut > 0.75)
+        assertTrue("Expected 1kHz boost > 0.50, was $peakOut", peakOut > 0.50)
     }
 
     @Test
@@ -68,7 +95,7 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun equalizer_disabled_and_flat_fx_preserves_original_audio() {
+    fun equalizer_disabled_preserves_original_audio_even_with_bass_engine_and_spatial_on() {
         val processor = RetumberoAudioProcessor()
         processor.configure(AudioProcessor.AudioFormat(44100, 2, C.ENCODING_PCM_16BIT))
         processor.flush()
@@ -78,7 +105,7 @@ class ExampleUnitTest {
                 preset = EqPreset.HEAVY_BASS,
                 bandGainsDb = EqPreset.HEAVY_BASS.gainsDb,
                 isProMode = true,
-                proBandGainsDb = List(31) { 10f },
+                proBandGainsDb = List(31) { 8f },
             ),
             effects = SoundEffectsState(
                 retumbeMode = true,
@@ -89,12 +116,18 @@ class ExampleUnitTest {
                 nightCompressorEnabled = true,
                 subwooferMode = true,
                 vocalRemoverEnabled = true,
+                bassReverbEnabled = true,
+                bassReverbAmountPercent = 90,
+                stereoExpanderEnabled = true,
+                stereoExpanderAmountPercent = 90,
             ),
             settings = AppSettings(
                 speakerProtection = false,
                 safeVolumeLimitPercent = 100,
                 smoothEqTransitions = false,
             ),
+            liveProcessor = LiveProcessorState(active = true),
+            bassEngine = BassEngineState(enabled = true, intensityPercent = 100, sweepHz = 45f, widthPercent = 50),
         )
 
         val frames = 128
@@ -118,6 +151,82 @@ class ExampleUnitTest {
         }
         assertTrue("Bypassed audio should match input closely, maxDiff=$maxDiff", maxDiff <= 3)
         assertFalse(processor.dangerousLevelFlow.value)
+    }
+
+    @Test
+    fun bass_engine_and_spatial_effects_produce_bounded_clean_tail_and_meter_bars() {
+        val processor = RetumberoAudioProcessor()
+        processor.configure(AudioProcessor.AudioFormat(44100, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.updateSettings(
+            equalizer = EqualizerState(
+                enabled = true,
+                preset = EqPreset.FLAT,
+                bandGainsDb = EqPreset.FLAT.gainsDb,
+                isProMode = true,
+                proBandGainsDb = EqPreset.FLAT.proGains31Db,
+                bassBoostPercent = 0,
+                virtualizerPercent = 0,
+            ),
+            effects = SoundEffectsState(
+                retumbeMode = false,
+                bassBoostEnabled = false,
+                surroundEnabled = false,
+                reverbEnabled = false,
+                volumeAmpEnabled = false,
+                nightCompressorEnabled = false,
+                subwooferMode = false,
+                vocalRemoverEnabled = false,
+                bassReverbEnabled = true,
+                bassReverbAmountPercent = 80,
+                stereoExpanderEnabled = true,
+                stereoExpanderAmountPercent = 75,
+            ),
+            settings = AppSettings(
+                speakerProtection = true,
+                safeVolumeLimitPercent = 90,
+                smoothEqTransitions = false,
+            ),
+            liveProcessor = LiveProcessorState(active = false),
+            bassEngine = BassEngineState(enabled = true, intensityPercent = 100, sweepHz = 45f, widthPercent = 50),
+        )
+
+        // Bloque inicial con señal de 80 Hz -> luego silencio para comprobar cola de reverb/expansor
+        val frames = 2048
+        val inBuf = ByteBuffer.allocateDirect(frames * 4).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until frames) {
+            val sample = (14000.0 * sin(2.0 * Math.PI * 80.0 * i / 44100.0)).toInt().toShort()
+            inBuf.putShort(sample)
+            inBuf.putShort(sample)
+        }
+        inBuf.flip()
+        processor.queueInput(inBuf)
+        val out1 = processor.output.order(ByteOrder.LITTLE_ENDIAN)
+        while (out1.remaining() >= 2) {
+            assertTrue(abs(out1.short.toInt()) <= 32767)
+        }
+
+        // Verificar que las 24 barras rojas del medidor de bajo reaccionan en vivo
+        val bars = processor.bassMeterBarsFlow.value
+        assertEquals(24, bars.size)
+        assertTrue("El medidor de bajos debe mostrar señal > 0.1", bars.maxOrNull() ?: 0f > 0.1f)
+
+        // Bloque silencioso posterior (>35ms después) -> la cola Schroeder/Expansor debe tener energía no nula y segura
+        repeat(2) {
+            val silBuf = ByteBuffer.allocateDirect(frames * 4).order(ByteOrder.LITTLE_ENDIAN)
+            repeat(frames * 2) { silBuf.putShort(0) }
+            silBuf.flip()
+            processor.queueInput(silBuf)
+            val tailOut = processor.output.order(ByteOrder.LITTLE_ENDIAN)
+            var tailPeak = 0
+            while (tailOut.remaining() >= 2) {
+                val s = abs(tailOut.short.toInt())
+                tailPeak = maxOf(tailPeak, s)
+            }
+            if (it == 1) {
+                assertTrue("Cola espacial debe existir tras el impulso, peak=$tailPeak", tailPeak in 15..32767)
+            }
+        }
     }
 
     @Test
@@ -189,7 +298,7 @@ class ExampleUnitTest {
         processor.flush()
 
         val proGains = MutableList(31) { 0f }
-        proGains[17] = 12f // 1000 Hz en 31 bandas ISO
+        proGains[17] = 8f // +8 dB a 1000 Hz en 31 bandas ISO
         processor.updateSettings(
             equalizer = EqualizerState(
                 enabled = true,
@@ -209,12 +318,16 @@ class ExampleUnitTest {
                 nightCompressorEnabled = false,
                 subwooferMode = false,
                 vocalRemoverEnabled = false,
+                bassReverbEnabled = false,
+                stereoExpanderEnabled = false,
             ),
             settings = AppSettings(
                 speakerProtection = false,
                 safeVolumeLimitPercent = 100,
                 smoothEqTransitions = false,
             ),
+            liveProcessor = LiveProcessorState(active = false),
+            bassEngine = BassEngineState(enabled = false),
         )
 
         val frames = 1536
@@ -238,7 +351,7 @@ class ExampleUnitTest {
             }
             idx++
         }
-        assertTrue("Expected 31-band PRO 1kHz boost > 10000, was $peakOut", peakOut > 10000)
+        assertTrue("Expected 31-band PRO 1kHz boost > 5500, was $peakOut", peakOut > 5500)
     }
 
     @Test
@@ -264,12 +377,16 @@ class ExampleUnitTest {
                 subwooferMode = false,
                 vocalRemoverEnabled = true,
                 vocalRemoverPercent = 100,
+                bassReverbEnabled = false,
+                stereoExpanderEnabled = false,
             ),
             settings = AppSettings(
                 speakerProtection = false,
                 safeVolumeLimitPercent = 100,
                 smoothEqTransitions = false,
             ),
+            liveProcessor = LiveProcessorState(active = false),
+            bassEngine = BassEngineState(enabled = false),
         )
 
         val frames = 1024
@@ -327,15 +444,14 @@ class ExampleUnitTest {
     @Test
     fun live_processor_5_knobs_sync_with_10_band_eq() {
         val flat10 = List(10) { 0f }
-        // Subir perilla 0 (80 Hz) a +9 dB y verificar propagación a bandas graves reales (62 Hz y 125 Hz)
-        val updated10 = applySingleLiveKnobTo10Bands(flat10, knobIndex = 0, targetGainDb = 9.0f)
+        val updated10 = applySingleLiveKnobTo10Bands(flat10, knobIndex = 0, targetGainDb = 8.0f)
         assertEquals(10, updated10.size)
-        assertTrue("La banda de 62 Hz debe subir (${updated10[1]})", updated10[1] > 4.0f)
-        assertTrue("La banda de 125 Hz debe subir (${updated10[2]})", updated10[2] > 3.0f)
+        assertTrue("La banda de 62 Hz debe subir (${updated10[1]})", updated10[1] > 3.5f)
+        assertTrue("La banda de 125 Hz debe subir (${updated10[2]})", updated10[2] > 2.5f)
 
         val readBack5 = extract5KnobsFrom10Bands(updated10)
         assertEquals(5, readBack5.size)
-        assertTrue("La perilla de 80 Hz leída debe reflejar el aumento (${readBack5[0]})", readBack5[0] > 4.5f)
+        assertTrue("La perilla de 80 Hz leída debe reflejar el aumento (${readBack5[0]})", readBack5[0] > 4.0f)
     }
 
     @Test
@@ -347,6 +463,7 @@ class ExampleUnitTest {
             equalizer = EqualizerState(
                 enabled = true,
                 bandGainsDb = List(10) { 0f },
+                isProMode = false,
                 bassBoostPercent = 0,
                 virtualizerPercent = 0,
             ),
@@ -359,6 +476,8 @@ class ExampleUnitTest {
                 nightCompressorEnabled = false,
                 subwooferMode = false,
                 vocalRemoverEnabled = false,
+                bassReverbEnabled = false,
+                stereoExpanderEnabled = false,
             ),
             settings = AppSettings(
                 speakerProtection = false,
@@ -374,6 +493,7 @@ class ExampleUnitTest {
                 widePercent = 80,
                 restorerLevelPercent = 100,
             ),
+            bassEngine = BassEngineState(enabled = false),
         )
 
         val frames = 256
@@ -409,6 +529,7 @@ class ExampleUnitTest {
                 enabled = true,
                 preset = EqPreset.HEAVY_BASS,
                 bandGainsDb = EqPreset.HEAVY_BASS.gainsDb,
+                proBandGainsDb = EqPreset.HEAVY_BASS.proGains31Db,
             ),
             effects = SoundEffectsState(
                 retumbeMode = true,
@@ -432,9 +553,9 @@ class ExampleUnitTest {
                 widePercent = 65,
                 restorerLevelPercent = 95,
             ),
+            bassEngine = BassEngineState(enabled = true, intensityPercent = 100, sweepHz = 45f, widthPercent = 50),
         )
 
-        // Alimentar varios bloques con señal de 60 Hz de amplitud alta para activar limitador y llenar ventana FFT decimada
         val frames = 2048
         repeat(4) {
             val inBuf = ByteBuffer.allocateDirect(frames * 4).order(ByteOrder.LITTLE_ENDIAN)
@@ -456,8 +577,21 @@ class ExampleUnitTest {
         assertEquals(32, telemetry.fftSpectrum30To150Hz.size)
         assertTrue("La energía de graves 30–120 Hz debe ser notable (> 0.2), fue ${telemetry.bassEnergyFraction}", telemetry.bassEnergyFraction > 0.2f)
         assertTrue("El LIMITER GR real debe ser > 0 dB bajo sobrecarga, fue ${telemetry.limiterGrDb}", telemetry.limiterGrDb > 0.05f)
-        // Índice 8 corresponde aproximadamente a 30 + (8/31)*120 ~= 61 Hz
         val near60Peak = telemetry.fftSpectrum30To150Hz.subList(5, 12).maxOrNull() ?: 0f
         assertTrue("El espectro CRISTAL alrededor de 60 Hz debe responder (> 0.25), fue $near60Peak", near60Peak > 0.25f)
+    }
+
+    @Test
+    fun onboarding_settings_defaults_and_custom_preset_are_valid() {
+        val defaults = AppSettings()
+        assertTrue(defaults.autoCoverArtEnabled)
+        assertTrue(defaults.speakerProtection)
+        assertEquals(90, defaults.safeVolumeLimitPercent)
+        assertTrue(defaults.smoothEqTransitions)
+        assertEquals(10, EqPreset.CUSTOM.gainsDb.size)
+        assertEquals(31, EqPreset.CUSTOM.proGains31Db.size)
+        EqPreset.CUSTOM.proGains31Db.forEach { gain ->
+            assertTrue(gain in EQ_MIN_DB..EQ_MAX_DB)
+        }
     }
 }

@@ -11,6 +11,9 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppSettings
+import com.example.model.BassEngineState
+import com.example.model.EQ_MAX_DB
+import com.example.model.EQ_MIN_DB
 import com.example.model.EQ_PRO_FREQUENCIES_HZ
 import com.example.model.EqPreset
 import com.example.model.EqualizerState
@@ -45,12 +48,16 @@ class PreferencesRepository(private val context: Context) {
 
     private object Keys {
         val TUTORIAL_SEEN = booleanPreferencesKey("tutorial_seen")
+        val TERMS_ACCEPTED = booleanPreferencesKey("terms_accepted")
+        val INITIAL_SETUP_COMPLETED = booleanPreferencesKey("initial_setup_completed")
 
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         val EQ_PRESET = stringPreferencesKey("eq_preset")
         val EQ_BANDS = stringPreferencesKey("eq_bands")
         val EQ_PRO_MODE = booleanPreferencesKey("eq_pro_mode")
         val EQ_PRO_BANDS = stringPreferencesKey("eq_pro_bands")
+        val EQ_CUSTOM_BANDS = stringPreferencesKey("eq_custom_bands")
+        val EQ_CUSTOM_PRO_BANDS = stringPreferencesKey("eq_custom_pro_bands")
         val EQ_BASS_BOOST = intPreferencesKey("eq_bass_boost")
         val EQ_VIRTUALIZER = intPreferencesKey("eq_virtualizer")
 
@@ -106,6 +113,7 @@ class PreferencesRepository(private val context: Context) {
         val SET_REMEMBER_VOL = booleanPreferencesKey("set_remember_vol")
         val SET_HEADSET_MULTITAP = booleanPreferencesKey("set_headset_multitap")
         val SET_POCKET_MODE = booleanPreferencesKey("set_pocket_mode")
+        val SET_AUTO_COVER_ART = booleanPreferencesKey("set_auto_cover_art")
 
         val FAVORITE_IDS = stringPreferencesKey("favorite_ids")
         val PLAYLISTS_JSON = stringPreferencesKey("playlists_json")
@@ -125,6 +133,18 @@ class PreferencesRepository(private val context: Context) {
         val LAST_SCAN_MS = longPreferencesKey("last_scan_ms")
         val KNOWN_TRACK_DISCOVERED_JSON = stringPreferencesKey("known_track_discovered_json")
 
+        // Claves del Motor de Bajo (DSP principal RETUMBÓN RD)
+        val BASS_ENGINE_ENABLED = booleanPreferencesKey("bass_engine_enabled")
+        val BASS_ENGINE_INTENSITY = intPreferencesKey("bass_engine_intensity")
+        val BASS_ENGINE_SWEEP_HZ = floatPreferencesKey("bass_engine_sweep_hz")
+        val BASS_ENGINE_WIDTH = intPreferencesKey("bass_engine_width")
+
+        // Claves de Efectos Espaciales (DSP Rack / Salida)
+        val FX_BASS_REVERB_ENABLED = booleanPreferencesKey("fx_bass_reverb_enabled")
+        val FX_BASS_REVERB_AMT = intPreferencesKey("fx_bass_reverb_amt")
+        val FX_STEREO_EXP_ENABLED = booleanPreferencesKey("fx_stereo_exp_enabled")
+        val FX_STEREO_EXP_AMT = intPreferencesKey("fx_stereo_exp_amt")
+
         // Claves del Procesador en Vivo (Pantalla 55)
         val LIVE_ACTIVE = booleanPreferencesKey("live_proc_active")
         val LIVE_TUBE_STRIP = booleanPreferencesKey("live_proc_tube_strip")
@@ -139,32 +159,62 @@ class PreferencesRepository(private val context: Context) {
         prefs[Keys.TUTORIAL_SEEN] ?: false
     }
 
+    val termsAcceptedFlow: Flow<Boolean> = context.retumberoDataStore.data.map { prefs ->
+        prefs[Keys.TERMS_ACCEPTED] ?: false
+    }
+
+    val initialSetupCompletedFlow: Flow<Boolean> = context.retumberoDataStore.data.map { prefs ->
+        prefs[Keys.INITIAL_SETUP_COMPLETED] ?: false
+    }
+
+    val customEqBandsFlow: Flow<Pair<List<Float>, List<Float>>> = context.retumberoDataStore.data.map { prefs ->
+        val b10 = prefs[Keys.EQ_CUSTOM_BANDS]?.split(",")
+            ?.mapNotNull { it.toFloatOrNull()?.coerceIn(EQ_MIN_DB, EQ_MAX_DB) }
+            ?.takeIf { it.size == 10 }
+            ?: EqPreset.CUSTOM.gainsDb
+        val b31 = prefs[Keys.EQ_CUSTOM_PRO_BANDS]?.split(",")
+            ?.mapNotNull { it.toFloatOrNull()?.coerceIn(EQ_MIN_DB, EQ_MAX_DB) }
+            ?.takeIf { it.size == EQ_PRO_FREQUENCIES_HZ.size }
+            ?: EqPreset.CUSTOM.proGains31Db
+        b10 to b31
+    }
+
     val equalizerStateFlow: Flow<EqualizerState> = context.retumberoDataStore.data.map { prefs ->
-        val presetName = prefs[Keys.EQ_PRESET] ?: EqPreset.CUSTOM.name
-        val preset = runCatching { EqPreset.valueOf(presetName) }.getOrDefault(EqPreset.CUSTOM)
+        val presetName = prefs[Keys.EQ_PRESET] ?: EqPreset.FLAT.name
+        val preset = runCatching { EqPreset.valueOf(presetName) }.getOrDefault(EqPreset.FLAT)
         val rawBands = prefs[Keys.EQ_BANDS]
         val bands = if (!rawBands.isNullOrBlank()) {
-            rawBands.split(",").mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 10 }
+            rawBands.split(",").mapNotNull { it.toFloatOrNull()?.coerceIn(EQ_MIN_DB, EQ_MAX_DB) }
+                .takeIf { it.size == 10 }
                 ?: preset.gainsDb
         } else {
             preset.gainsDb
         }
         val rawProBands = prefs[Keys.EQ_PRO_BANDS]
         val proBands = if (!rawProBands.isNullOrBlank()) {
-            rawProBands.split(",").mapNotNull { it.toFloatOrNull() }
+            rawProBands.split(",").mapNotNull { it.toFloatOrNull()?.coerceIn(EQ_MIN_DB, EQ_MAX_DB) }
                 .takeIf { it.size == EQ_PRO_FREQUENCIES_HZ.size }
-                ?: interpolate10To31(bands)
+                ?: preset.proGains31Db
         } else {
-            interpolate10To31(bands)
+            preset.proGains31Db
         }
         EqualizerState(
             enabled = prefs[Keys.EQ_ENABLED] ?: true,
             preset = preset,
             bandGainsDb = bands,
-            isProMode = prefs[Keys.EQ_PRO_MODE] ?: false,
+            isProMode = prefs[Keys.EQ_PRO_MODE] ?: true,
             proBandGainsDb = proBands,
             bassBoostPercent = prefs[Keys.EQ_BASS_BOOST] ?: 70,
             virtualizerPercent = prefs[Keys.EQ_VIRTUALIZER] ?: 40,
+        )
+    }
+
+    val bassEngineStateFlow: Flow<BassEngineState> = context.retumberoDataStore.data.map { prefs ->
+        BassEngineState(
+            enabled = prefs[Keys.BASS_ENGINE_ENABLED] ?: true,
+            intensityPercent = (prefs[Keys.BASS_ENGINE_INTENSITY] ?: 100).coerceIn(0, 100),
+            sweepHz = (prefs[Keys.BASS_ENGINE_SWEEP_HZ] ?: 45f).coerceIn(35f, 80f),
+            widthPercent = (prefs[Keys.BASS_ENGINE_WIDTH] ?: 50).coerceIn(0, 100),
         )
     }
 
@@ -188,6 +238,10 @@ class PreferencesRepository(private val context: Context) {
             subwooferLevelPercent = prefs[Keys.FX_SUBWOOFER_PCT] ?: 80,
             vocalRemoverEnabled = prefs[Keys.FX_VOCAL_REMOVER_ENABLED] ?: false,
             vocalRemoverPercent = prefs[Keys.FX_VOCAL_REMOVER_PCT] ?: 80,
+            bassReverbEnabled = prefs[Keys.FX_BASS_REVERB_ENABLED] ?: true,
+            bassReverbAmountPercent = (prefs[Keys.FX_BASS_REVERB_AMT] ?: 0).coerceIn(0, 100),
+            stereoExpanderEnabled = prefs[Keys.FX_STEREO_EXP_ENABLED] ?: true,
+            stereoExpanderAmountPercent = (prefs[Keys.FX_STEREO_EXP_AMT] ?: 0).coerceIn(0, 100),
         )
     }
 
@@ -245,6 +299,7 @@ class PreferencesRepository(private val context: Context) {
             rememberVolumePerOutput = prefs[Keys.SET_REMEMBER_VOL] ?: true,
             headsetMultiTapEnabled = prefs[Keys.SET_HEADSET_MULTITAP] ?: true,
             pocketModeEnabled = prefs[Keys.SET_POCKET_MODE] ?: false,
+            autoCoverArtEnabled = prefs[Keys.SET_AUTO_COVER_ART] ?: true,
         )
     }
 
@@ -350,17 +405,32 @@ class PreferencesRepository(private val context: Context) {
 
     private fun defaultGenrePresetMap(): Map<String, String?> = mapOf(
         "Bachata" to EqPreset.BACHATA.name,
-        "Merengue" to EqPreset.MERENGUE.name,
-        "Salsa" to EqPreset.MERENGUE.name,
-        "Dembow" to EqPreset.HEAVY_BASS.name,
-        "Urbano" to EqPreset.URBANO.name,
-        "Reggaetón" to EqPreset.URBANO.name,
-        "Balada" to EqPreset.BALADA.name,
+        "Merengue" to EqPreset.MUSICOLOGO.name,
+        "Salsa" to EqPreset.BACHATA.name,
+        "Dembow" to EqPreset.DEMBOW.name,
+        "Urbano" to EqPreset.MUSICOLOGO.name,
+        "Reggaetón" to EqPreset.DEMBOW.name,
+        "Balada" to EqPreset.FLAT.name,
         "Electrónica" to EqPreset.HEAVY_BASS.name,
     )
 
     suspend fun setTutorialSeen(seen: Boolean) {
         context.retumberoDataStore.edit { it[Keys.TUTORIAL_SEEN] = seen }
+    }
+
+    suspend fun setTermsAccepted(accepted: Boolean) {
+        context.retumberoDataStore.edit { it[Keys.TERMS_ACCEPTED] = accepted }
+    }
+
+    suspend fun setInitialSetupCompleted(completed: Boolean) {
+        context.retumberoDataStore.edit { it[Keys.INITIAL_SETUP_COMPLETED] = completed }
+    }
+
+    suspend fun saveCustomEqCurve(gains10: List<Float>, gains31: List<Float>) {
+        context.retumberoDataStore.edit { prefs ->
+            prefs[Keys.EQ_CUSTOM_BANDS] = gains10.joinToString(",")
+            prefs[Keys.EQ_CUSTOM_PRO_BANDS] = gains31.joinToString(",")
+        }
     }
 
     suspend fun saveEqualizer(state: EqualizerState) {
@@ -370,8 +440,21 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.EQ_BANDS] = state.bandGainsDb.joinToString(",")
             prefs[Keys.EQ_PRO_MODE] = state.isProMode
             prefs[Keys.EQ_PRO_BANDS] = state.proBandGainsDb.joinToString(",")
+            if (state.preset == EqPreset.CUSTOM) {
+                prefs[Keys.EQ_CUSTOM_BANDS] = state.bandGainsDb.joinToString(",")
+                prefs[Keys.EQ_CUSTOM_PRO_BANDS] = state.proBandGainsDb.joinToString(",")
+            }
             prefs[Keys.EQ_BASS_BOOST] = state.bassBoostPercent
             prefs[Keys.EQ_VIRTUALIZER] = state.virtualizerPercent
+        }
+    }
+
+    suspend fun saveBassEngine(state: BassEngineState) {
+        context.retumberoDataStore.edit { prefs ->
+            prefs[Keys.BASS_ENGINE_ENABLED] = state.enabled
+            prefs[Keys.BASS_ENGINE_INTENSITY] = state.intensityPercent.coerceIn(0, 100)
+            prefs[Keys.BASS_ENGINE_SWEEP_HZ] = state.sweepHz.coerceIn(35f, 80f)
+            prefs[Keys.BASS_ENGINE_WIDTH] = state.widthPercent.coerceIn(0, 100)
         }
     }
 
@@ -393,6 +476,10 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.FX_SUBWOOFER_PCT] = state.subwooferLevelPercent
             prefs[Keys.FX_VOCAL_REMOVER_ENABLED] = state.vocalRemoverEnabled
             prefs[Keys.FX_VOCAL_REMOVER_PCT] = state.vocalRemoverPercent
+            prefs[Keys.FX_BASS_REVERB_ENABLED] = state.bassReverbEnabled
+            prefs[Keys.FX_BASS_REVERB_AMT] = state.bassReverbAmountPercent.coerceIn(0, 100)
+            prefs[Keys.FX_STEREO_EXP_ENABLED] = state.stereoExpanderEnabled
+            prefs[Keys.FX_STEREO_EXP_AMT] = state.stereoExpanderAmountPercent.coerceIn(0, 100)
         }
     }
 
@@ -431,6 +518,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.SET_REMEMBER_VOL] = settings.rememberVolumePerOutput
             prefs[Keys.SET_HEADSET_MULTITAP] = settings.headsetMultiTapEnabled
             prefs[Keys.SET_POCKET_MODE] = settings.pocketModeEnabled
+            prefs[Keys.SET_AUTO_COVER_ART] = settings.autoCoverArtEnabled
         }
     }
 
@@ -448,6 +536,7 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun resetAllSettings() {
         saveEqualizer(EqualizerState())
+        saveBassEngine(BassEngineState())
         saveSoundEffects(SoundEffectsState())
         saveSettings(AppSettings())
         saveLiveProcessor(LiveProcessorState())
@@ -663,6 +752,7 @@ class PreferencesRepository(private val context: Context) {
             perTrackEqGains = perTrackEqFlow.first(),
             genrePresetMap = genrePresetMapFlow.first(),
             outputVolumes = outputVolumeMapFlow.first(),
+            bassEngine = bassEngineStateFlow.first(),
         )
         context.retumberoDataStore.edit { it[Keys.LAST_BACKUP_MS] = now }
         return json.encodeToString(bundle)
@@ -672,6 +762,7 @@ class PreferencesRepository(private val context: Context) {
         val bundle = runCatching { json.decodeFromString<RetumberoBackupBundle>(rawJson) }.getOrNull()
             ?: return false
         saveEqualizer(bundle.equalizer)
+        saveBassEngine(bundle.bassEngine)
         saveSoundEffects(bundle.effects)
         saveSettings(bundle.settings)
         savePlaylists(bundle.playlists)

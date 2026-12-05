@@ -110,7 +110,16 @@ fun RotaryKnob(
                 center = center,
             )
 
-            // Background track arc
+            // Background track arc (carved metallic channel)
+            drawArc(
+                color = Color(0xFF1D1D24),
+                startAngle = startAngle,
+                sweepAngle = totalSweep,
+                useCenter = false,
+                topLeft = Offset(arcInset, arcInset),
+                size = arcSize,
+                style = Stroke(width = strokePx * 1.15f, cap = StrokeCap.Round),
+            )
             drawArc(
                 color = Color(0xFF282830),
                 startAngle = startAngle,
@@ -121,16 +130,16 @@ fun RotaryKnob(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round),
             )
 
-            // Glowing active red-orange arc
+            // Glowing active red arc
             if (activeSweep > 0.5f) {
                 drawArc(
-                    color = colors.accent.copy(alpha = 0.35f),
+                    color = colors.accent.copy(alpha = 0.36f),
                     startAngle = startAngle,
                     sweepAngle = activeSweep,
                     useCenter = false,
                     topLeft = Offset(arcInset, arcInset),
                     size = arcSize,
-                    style = Stroke(width = strokePx * 2.1f, cap = StrokeCap.Round),
+                    style = Stroke(width = strokePx * 2.2f, cap = StrokeCap.Round),
                 )
                 drawArc(
                     brush = Brush.sweepGradient(
@@ -146,14 +155,21 @@ fun RotaryKnob(
                 )
             }
 
-            // Metallic brushed inner dial
+            // Outer recessed shadow well around knob body
             val knobRadius = radius - arcInset - strokePx * 0.9f
+            drawCircle(
+                color = Color(0xFF060608),
+                radius = knobRadius + 2.5f,
+                center = center,
+            )
+
+            // Metallic brushed inner dial
             drawCircle(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFF2B2B32),
-                        Color(0xFF141418),
-                        Color(0xFF0B0B0E),
+                        Color(0xFF31313A),
+                        Color(0xFF18181E),
+                        Color(0xFF0B0B0F),
                     ),
                     start = Offset(center.x - knobRadius, center.y - knobRadius),
                     end = Offset(center.x + knobRadius, center.y + knobRadius),
@@ -162,41 +178,62 @@ fun RotaryKnob(
                 center = center,
             )
 
-            // Metallic rim highlight
+            // Chamfered metallic rim highlight
             drawCircle(
-                color = Color(0xFF3A3A44),
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFF4C4C58), Color(0xFF202026)),
+                    start = Offset(center.x - knobRadius, center.y - knobRadius),
+                    end = Offset(center.x + knobRadius, center.y + knobRadius),
+                ),
                 radius = knobRadius,
                 center = center,
-                style = Stroke(width = 1.5f),
+                style = Stroke(width = 1.8f),
             )
 
-            // Inner recessed center cap
+            // Concentric machined groove + recessed center cap
             drawCircle(
-                color = Color(0xFF15151A),
-                radius = knobRadius * 0.72f,
+                color = Color(0xFF0C0C10),
+                radius = knobRadius * 0.78f,
+                center = center,
+                style = Stroke(width = 1.6f),
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF1B1B22), Color(0xFF101014)),
+                    center = Offset(center.x - knobRadius * 0.18f, center.y - knobRadius * 0.18f),
+                    radius = knobRadius * 0.9f,
+                ),
+                radius = knobRadius * 0.74f,
                 center = center,
             )
 
-            // Rotating position marker line / dot
+            // Rotating position marker line with soft red LED halo
             val pointerDeg = startAngle + activeSweep
             val pointerRad = pointerDeg * (PI / 180.0)
             val pStart = Offset(
-                center.x + (knobRadius * 0.42f) * cos(pointerRad).toFloat(),
-                center.y + (knobRadius * 0.42f) * sin(pointerRad).toFloat(),
+                center.x + (knobRadius * 0.38f) * cos(pointerRad).toFloat(),
+                center.y + (knobRadius * 0.38f) * sin(pointerRad).toFloat(),
             )
             val pEnd = Offset(
-                center.x + (knobRadius * 0.85f) * cos(pointerRad).toFloat(),
-                center.y + (knobRadius * 0.85f) * sin(pointerRad).toFloat(),
+                center.x + (knobRadius * 0.84f) * cos(pointerRad).toFloat(),
+                center.y + (knobRadius * 0.84f) * sin(pointerRad).toFloat(),
+            )
+            drawLine(
+                color = colors.accent.copy(alpha = 0.42f),
+                start = pStart,
+                end = pEnd,
+                strokeWidth = strokePx * 1.45f,
+                cap = StrokeCap.Round,
             )
             drawLine(
                 color = colors.accentBright,
                 start = pStart,
                 end = pEnd,
-                strokeWidth = strokePx * 0.7f,
+                strokeWidth = strokePx * 0.68f,
                 cap = StrokeCap.Round,
             )
 
-            // Optional subtle tick dots around dial
+            // Machined tick dots around dial
             if (showTickDots) {
                 val ticks = 9
                 val tickR = radius - strokePx * 0.25f
@@ -210,7 +247,7 @@ fun RotaryKnob(
                     )
                     drawCircle(
                         color = if (frac <= currentValue + 0.01f) colors.accentBright else Color(0xFF3C3C46),
-                        radius = 1.8f,
+                        radius = 1.9f,
                         center = pt,
                     )
                 }

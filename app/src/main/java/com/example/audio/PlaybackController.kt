@@ -6,6 +6,7 @@ import android.media.AudioManager
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -75,6 +76,11 @@ class PlaybackController(
     var onSaveResumeCallback: ((Track, Long, Long) -> Unit)? = null
     var onWidgetSyncCallback: ((Track?, Boolean) -> Unit)? = null
 
+    private var consecutiveErrorSkips = 0
+
+    private val _playbackErrorFlow = MutableStateFlow<String?>(null)
+    val playbackErrorFlow: StateFlow<String?> = _playbackErrorFlow.asStateFlow()
+
     private val _state = MutableStateFlow(
         PlaybackUiState(volumeFraction = readSystemVolumeFraction())
     )
@@ -85,6 +91,8 @@ class PlaybackController(
             _state.update { it.copy(isPlaying = isPlaying) }
             onWidgetSyncCallback?.invoke(_state.value.currentTrack, isPlaying)
             if (isPlaying) {
+                consecutiveErrorSkips = 0
+                _playbackErrorFlow.value = null
                 startProgressLoop()
             } else {
                 audioProcessor.clearSpectrum()
@@ -93,6 +101,20 @@ class PlaybackController(
                     val dur = mediaController?.duration?.takeIf { d -> d > 0L } ?: _state.value.durationMs
                     onSaveResumeCallback?.invoke(tr, pos, dur)
                 }
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val controller = mediaController ?: return
+            val failedTitle = _state.value.currentTrack?.title ?: "pista"
+            if (consecutiveErrorSkips < 5 && controller.hasNextMediaItem()) {
+                consecutiveErrorSkips++
+                _playbackErrorFlow.value = "Archivo dañado omitido: $failedTitle"
+                controller.seekToNextMediaItem()
+                controller.prepare()
+                controller.play()
+            } else {
+                _playbackErrorFlow.value = "No se pudo reproducir: $failedTitle"
             }
         }
 

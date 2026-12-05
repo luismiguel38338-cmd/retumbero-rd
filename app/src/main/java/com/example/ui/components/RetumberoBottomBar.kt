@@ -1,33 +1,41 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Equalizer
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -42,10 +50,11 @@ enum class BottomNavTab(
     val unselectedIcon: ImageVector,
     val testTag: String,
 ) {
-    HOME("Inicio", Icons.Rounded.Home, Icons.Outlined.Home, "nav_tab_home"),
-    EQUALIZER("Ecualizador", Icons.Rounded.Equalizer, Icons.Outlined.Equalizer, "nav_tab_eq"),
-    EFFECTS("Efectos", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_tab_effects"),
-    LIBRARY("Biblioteca", Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic, "nav_tab_library"),
+    HOME("INICIO", Icons.Rounded.Home, Icons.Outlined.Home, "nav_tab_home"),
+    LIBRARY("MI MÚSICA", Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic, "nav_tab_library"),
+    SEARCH("BUSCAR", Icons.Rounded.Search, Icons.Outlined.Search, "nav_tab_search"),
+    DSP("DSP", Icons.Rounded.GraphicEq, Icons.Outlined.GraphicEq, "nav_tab_dsp"),
+    SETTINGS("AJUSTES", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_tab_settings"),
 }
 
 @Composable
@@ -59,21 +68,21 @@ fun RetumberoBottomBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(colors.surface)
+            .background(Color(0xFF070709))
             .windowInsetsPadding(WindowInsets.navigationBars),
     ) {
-        HorizontalDivider(thickness = 0.8.dp, color = colors.border.copy(alpha = 0.7f))
+        HorizontalDivider(thickness = 0.8.dp, color = Color(0xFF1F1F24))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 60.dp)
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+                .heightIn(min = 62.dp)
+                .padding(horizontal = 4.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BottomNavTab.entries.forEach { tab ->
                 val selected = tab == currentTab
-                val tint = if (selected) colors.accent else colors.textSecondary
+                val tint = if (selected) colors.accentBright else colors.textSecondary
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -81,10 +90,11 @@ fun RetumberoBottomBar(
                         .testTag(tab.testTag)
                         .clickable {
                             when (tab) {
-                                BottomNavTab.HOME -> onTabSelected(RetumberoRoute.Home)
-                                BottomNavTab.EQUALIZER -> onTabSelected(RetumberoRoute.Equalizer)
-                                BottomNavTab.EFFECTS -> onTabSelected(RetumberoRoute.Effects)
+                                BottomNavTab.HOME -> onTabSelected(RetumberoRoute.Player)
                                 BottomNavTab.LIBRARY -> onTabSelected(RetumberoRoute.Library())
+                                BottomNavTab.SEARCH -> onTabSelected(RetumberoRoute.Search)
+                                BottomNavTab.DSP -> onTabSelected(RetumberoRoute.BassEngine)
+                                BottomNavTab.SETTINGS -> onTabSelected(RetumberoRoute.Settings)
                             }
                         }
                         .padding(vertical = 4.dp),
@@ -95,15 +105,30 @@ fun RetumberoBottomBar(
                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                         contentDescription = tab.label,
                         tint = tint,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(22.dp),
                     )
-                    Text(
-                        text = tab.label,
-                        color = tint,
-                        fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        if (selected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(4.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.accentBright),
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                        }
+                        Text(
+                            text = tab.label,
+                            color = tint,
+                            fontSize = 9.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

@@ -20,7 +20,30 @@ data class Track(
     val year: String = "",
     val folderName: String = "Música",
     val folderPath: String = "Music",
-)
+    val sampleRateHz: Int = 0,
+    val bitDepth: Int = 0,
+) {
+    /** Indica si la pista es de Alta Resolución / sin pérdida (FLAC, WAV, ALAC, AIFF, DSD, PCM o 24-bit). */
+    val isHighResolution: Boolean
+        get() {
+            val fmt = formatLabel.uppercase()
+            val pathUpper = filePath?.uppercase().orEmpty()
+            return fmt in HIGH_RES_FORMATS ||
+                pathUpper.endsWith(".FLAC") ||
+                pathUpper.endsWith(".WAV") ||
+                pathUpper.endsWith(".ALAC") ||
+                pathUpper.endsWith(".AIFF") ||
+                pathUpper.endsWith(".AIF") ||
+                pathUpper.endsWith(".DSF") ||
+                pathUpper.endsWith(".DFF") ||
+                bitDepth >= 24 ||
+                sampleRateHz >= 88200
+        }
+
+    companion object {
+        private val HIGH_RES_FORMATS = setOf("FLAC", "WAV", "ALAC", "AIFF", "AIF", "DSD", "DSF", "PCM")
+    }
+}
 
 data class Album(
     val id: Long,

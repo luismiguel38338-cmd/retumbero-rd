@@ -4,24 +4,29 @@ import kotlinx.serialization.Serializable
 import kotlin.math.ln
 import kotlin.math.roundToInt
 
-// 10 bandas clásicas (Hz)
+// 10 bandas clásicas (Hz) para compatibilidad y modos rápidos
 val EQ_FREQUENCIES_HZ = intArrayOf(31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
-val EQ_BAND_LABELS = listOf("31", "62", "125", "250", "500", "1K", "2K", "4K", "8K", "16K")
+val EQ_BAND_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 
-// 31 bandas ISO de 1/3 de octava para el Ecualizador PRO
+// 31 bandas ISO exactas de 1/3 de octava (20 Hz a 20 kHz) para RETUMBÓN RD
 val EQ_PRO_FREQUENCIES_HZ = intArrayOf(
-    20, 25, 31, 40, 50, 63, 80, 100, 125, 160,
+    20, 25, 32, 40, 50, 63, 80, 100, 125, 160,
     200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600,
-    2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 14000, 16000,
+    2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000,
+)
+val EQ_PRO_FREQUENCIES_HZ_DOUBLE = doubleArrayOf(
+    20.0, 25.0, 31.5, 40.0, 50.0, 63.0, 80.0, 100.0, 125.0, 160.0,
+    200.0, 250.0, 315.0, 400.0, 500.0, 630.0, 800.0, 1000.0, 1250.0, 1600.0,
+    2000.0, 2500.0, 3150.0, 4000.0, 5000.0, 6300.0, 8000.0, 10000.0, 12500.0, 16000.0, 20000.0,
 )
 val EQ_PRO_BAND_LABELS = listOf(
-    "20", "25", "31", "40", "50", "63", "80", "100", "125", "160",
-    "200", "250", "315", "400", "500", "630", "800", "1K", "1.2K", "1.6K",
-    "2K", "2.5K", "3.1K", "4K", "5K", "6.3K", "8K", "10K", "12.5K", "14K", "16K",
+    "20", "25", "31.5", "40", "50", "63", "80", "100", "125", "160",
+    "200", "250", "315", "400", "500", "630", "800", "1k", "1.25k", "1.6k",
+    "2k", "2.5k", "3.15k", "4k", "5k", "6.3k", "8k", "10k", "12.5k", "16k", "20k",
 )
 
-const val EQ_MIN_DB = -12f
-const val EQ_MAX_DB = 12f
+const val EQ_MIN_DB = -8f
+const val EQ_MAX_DB = 8f
 
 /**
  * Interpola suavemente 10 ganancias de banda a 31 bandas ISO (y viceversa) en escala logarítmica.
@@ -30,11 +35,11 @@ fun interpolate10To31(gains10: List<Float>): List<Float> {
     if (gains10.isEmpty()) return List(EQ_PRO_FREQUENCIES_HZ.size) { 0f }
     val safe10 = List(10) { idx -> gains10.getOrElse(idx) { 0f } }
     val log10Freqs = EQ_FREQUENCIES_HZ.map { ln(it.toDouble()) }
-    return EQ_PRO_FREQUENCIES_HZ.map { fHz ->
-        val lf = ln(fHz.toDouble())
+    return EQ_PRO_FREQUENCIES_HZ_DOUBLE.map { fHz ->
+        val lf = ln(fHz)
         when {
-            lf <= log10Freqs.first() -> safe10.first()
-            lf >= log10Freqs.last() -> safe10.last()
+            lf <= log10Freqs.first() -> safe10.first().coerceIn(EQ_MIN_DB, EQ_MAX_DB)
+            lf >= log10Freqs.last() -> safe10.last().coerceIn(EQ_MIN_DB, EQ_MAX_DB)
             else -> {
                 var idx = 0
                 while (idx < log10Freqs.lastIndex - 1 && lf > log10Freqs[idx + 1]) {
@@ -51,10 +56,10 @@ fun interpolate10To31(gains10: List<Float>): List<Float> {
 
 fun downsample31To10(gains31: List<Float>): List<Float> {
     if (gains31.size != EQ_PRO_FREQUENCIES_HZ.size) {
-        return List(10) { gains31.getOrElse(it) { 0f } }
+        return List(10) { gains31.getOrElse(it) { 0f }.coerceIn(EQ_MIN_DB, EQ_MAX_DB) }
     }
-    // Índices en 31 bandas correspondientes a 31, 63, 125, 250, 500, 1K, 2K, 4K, 8K, 16K
-    val mapIdx = intArrayOf(2, 5, 8, 11, 14, 17, 20, 23, 26, 30)
+    // Índices en 31 bandas correspondientes a 31.5, 63, 125, 250, 500, 1k, 2k, 4k, 8k, 16k
+    val mapIdx = intArrayOf(2, 5, 8, 11, 14, 17, 20, 23, 26, 29)
     return mapIdx.map { idx -> gains31[idx].coerceIn(EQ_MIN_DB, EQ_MAX_DB) }
 }
 
@@ -62,14 +67,58 @@ fun downsample31To10(gains31: List<Float>): List<Float> {
 enum class EqPreset(
     val label: String,
     val gainsDb: List<Float>,
+    val proGains31Db: List<Float>,
 ) {
-    CUSTOM("Personalizado", listOf(6f, 4f, 2f, 0f, -1f, -3f, 1f, 3f, 2f, 2f)),
-    HEAVY_BASS("Bajos Potentes", listOf(10f, 8.5f, 6f, 2.5f, 0f, -1f, 1f, 2.5f, 3f, 2.5f)),
-    BACHATA("Bachata", listOf(4f, 5f, 3.5f, 1f, 1.5f, 3f, 5f, 5.5f, 4.5f, 3.5f)),
-    MERENGUE("Merengue", listOf(5f, 6f, 4f, 1f, 2f, 4f, 6f, 5f, 4f, 3f)),
-    URBANO("Urbano", listOf(9f, 8f, 5f, 1.5f, -1f, 1f, 2.5f, 4f, 4.5f, 3.5f)),
-    BALADA("Balada", listOf(2.5f, 3f, 2f, 1.5f, 3f, 4f, 3.5f, 2.5f, 2f, 1.5f)),
-    FLAT("Plano", listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)),
+    FLAT(
+        label = "Plano",
+        gainsDb = List(10) { 0f },
+        proGains31Db = List(31) { 0f },
+    ),
+    HEAVY_BASS(
+        label = "Bajo",
+        gainsDb = listOf(7f, 6.5f, 5f, 2f, 0f, -0.5f, 0.5f, 1.5f, 2f, 1.5f),
+        proGains31Db = listOf(
+            6.5f, 7f, 7.5f, 7f, 6.5f, 6f, 5.5f, 4.5f, 3.5f, 2.5f,
+            1.5f, 0.5f, 0f, -0.5f, -0.5f, -0.5f, 0f, 0f, 0.5f, 0.5f,
+            1f, 1f, 1.5f, 1.5f, 1.5f, 2f, 2f, 1.5f, 1.5f, 1f, 0.5f,
+        ),
+    ),
+    MUSICOLOGO(
+        label = "Musicólogo",
+        gainsDb = listOf(6.5f, 5.5f, 3.5f, 1f, -1f, 0.5f, 2.5f, 4.5f, 5.5f, 4f),
+        proGains31Db = listOf(
+            5.5f, 6.5f, 7f, 6.5f, 6f, 5f, 4f, 3f, 2f, 1f,
+            0f, -0.5f, -1f, -1f, -0.5f, 0f, 0.5f, 1.5f, 2f, 2.5f,
+            3f, 3.5f, 4f, 4.5f, 5f, 5.5f, 5.5f, 5f, 4f, 3f, 2f,
+        ),
+    ),
+    BACHATA(
+        label = "Bachata",
+        gainsDb = listOf(3.5f, 4.5f, 3f, 1f, 1.5f, 2.5f, 4.5f, 5f, 4f, 3f),
+        proGains31Db = listOf(
+            2.5f, 3f, 3.5f, 4f, 4.5f, 4.5f, 3.5f, 3f, 2.5f, 1.5f,
+            1f, 1f, 1.5f, 1.5f, 2f, 2.5f, 3f, 3.5f, 4f, 4.5f,
+            5f, 5.5f, 5f, 4.5f, 4f, 4f, 3.5f, 3f, 2.5f, 2f, 1.5f,
+        ),
+    ),
+    DEMBOW(
+        label = "Dembow",
+        gainsDb = listOf(7.5f, 7f, 4.5f, 1.5f, -1.5f, 1f, 3f, 4.5f, 5f, 3.5f),
+        proGains31Db = listOf(
+            6.5f, 7.5f, 8f, 7.5f, 7f, 6f, 5f, 4f, 2.5f, 1.5f,
+            0.5f, -0.5f, -1f, -1.5f, -1f, 0f, 1f, 1.5f, 2.5f, 3f,
+            3.5f, 4f, 4.5f, 5f, 5f, 5f, 4.5f, 4f, 3.5f, 2.5f, 1.5f,
+        ),
+    ),
+    CUSTOM(
+        label = "Personalizado",
+        gainsDb = listOf(4f, 3f, 1.5f, 0f, -0.5f, -1f, 1f, 2.5f, 2f, 1.5f),
+        proGains31Db = listOf(
+            3.5f, 4f, 4.5f, 4f, 3.5f, 3f, 2.5f, 1.5f, 1f, 0.5f,
+            0f, 0f, -0.5f, -0.5f, -1f, -0.5f, 0f, 0.5f, 1f, 1.5f,
+            2f, 2.5f, 2.5f, 2f, 2f, 2f, 1.5f, 1.5f, 1f, 1f, 0.5f,
+        ),
+    ),
 }
 
 @Serializable
@@ -82,12 +131,24 @@ enum class ReverbType(val label: String, val androidPreset: Short) {
 @Serializable
 data class EqualizerState(
     val enabled: Boolean = true,
-    val preset: EqPreset = EqPreset.CUSTOM,
-    val bandGainsDb: List<Float> = EqPreset.CUSTOM.gainsDb,
-    val isProMode: Boolean = false,
-    val proBandGainsDb: List<Float> = interpolate10To31(EqPreset.CUSTOM.gainsDb),
+    val preset: EqPreset = EqPreset.FLAT,
+    val bandGainsDb: List<Float> = EqPreset.FLAT.gainsDb,
+    val isProMode: Boolean = true,
+    val proBandGainsDb: List<Float> = EqPreset.FLAT.proGains31Db,
     val bassBoostPercent: Int = 70,
     val virtualizerPercent: Int = 40,
+)
+
+/**
+ * Estado del Motor de Reconstrucción de Bajo (DSP principal de RETUMBÓN RD).
+ * Valores de referencia: Intensidad 100%, Corte 45 Hz (35-80 Hz), Ancho 50%.
+ */
+@Serializable
+data class BassEngineState(
+    val enabled: Boolean = true,
+    val intensityPercent: Int = 100,
+    val sweepHz: Float = 45f,
+    val widthPercent: Int = 50,
 )
 
 @Serializable
@@ -108,6 +169,11 @@ data class SoundEffectsState(
     val subwooferLevelPercent: Int = 80,
     val vocalRemoverEnabled: Boolean = false,
     val vocalRemoverPercent: Int = 80, // 0..100% cancelación de canal central
+    // Efectos Espaciales dedicados de RETUMBÓN RD (Pantalla DSP Rack / Salida)
+    val bassReverbEnabled: Boolean = true,
+    val bassReverbAmountPercent: Int = 0, // 0..100% — Schroeder 14 ms pre-delay · 4 comb + 2 all-pass
+    val stereoExpanderEnabled: Boolean = true,
+    val stereoExpanderAmountPercent: Int = 0, // 0..100% — 35 ms pre-delay · RT60 1.5–2 s
 )
 
 @Serializable
@@ -178,6 +244,7 @@ data class AppSettings(
     val rememberVolumePerOutput: Boolean = true,
     val headsetMultiTapEnabled: Boolean = true,
     val pocketModeEnabled: Boolean = false,
+    val autoCoverArtEnabled: Boolean = true,
 )
 
 /** Calcula 5 macros del Mini Ecualizador a partir de 10 bandas. */

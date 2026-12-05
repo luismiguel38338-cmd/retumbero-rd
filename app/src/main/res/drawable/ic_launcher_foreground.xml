@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/img_retumbero_emblem"
+        android:drawable="@drawable/retumbon_logo_icon_1796504992132"
         android:gravity="center" />
 </layer-list>

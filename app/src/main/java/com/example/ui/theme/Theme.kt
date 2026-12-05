@@ -38,7 +38,7 @@ fun RetumberoTheme(
         primaryContainer = RetumberoOrangeDeep,
         onPrimaryContainer = Color.White,
         secondary = RetumberoOrangeBright,
-        onSecondary = Color.Black,
+        onSecondary = Color.White,
         background = ObsidianBg,
         onBackground = TextPrimary,
         surface = CharcoalSurface,
@@ -46,7 +46,7 @@ fun RetumberoTheme(
         surfaceVariant = ElevatedCard,
         onSurfaceVariant = TextSecondary,
         outline = SubtleBorder,
-        error = Color(0xFFFF453A),
+        error = Color(0xFFFF3B30),
     )
 
     CompositionLocalProvider(LocalRetumberoColors provides customColors) {

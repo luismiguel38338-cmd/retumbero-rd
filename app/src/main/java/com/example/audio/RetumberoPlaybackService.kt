@@ -143,6 +143,16 @@ class RetumberoPlaybackService : MediaLibraryService() {
                 headsetMultiTapEnabled = settings.headsetMultiTapEnabled
             }
         }
+        serviceScope.launch {
+            val prefs = app.container.preferencesRepository
+            val eq = prefs.equalizerStateFlow.first()
+            val bass = prefs.bassEngineStateFlow.first()
+            val fx = prefs.soundEffectsFlow.first()
+            val settings = prefs.settingsFlow.first()
+            val live = prefs.liveProcessorStateFlow.first()
+            effectsManager.applyStates(eq, fx, settings, bass)
+            audioProcessor.updateLiveProcessor(live)
+        }
 
         val customButtons = listOf(
             CommandButton.Builder(CommandButton.ICON_RADIO)
@@ -257,7 +267,7 @@ class RetumberoPlaybackService : MediaLibraryService() {
                     .setMediaId(ROOT_ID)
                     .setMediaMetadata(
                         MediaMetadata.Builder()
-                            .setTitle("RETUMBERO RD")
+                            .setTitle("RETUMBÓN RD")
                             .setIsBrowsable(true)
                             .setIsPlayable(false)
                             .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)

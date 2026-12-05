@@ -5,7 +5,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
@@ -34,9 +33,8 @@ import com.example.ui.theme.LocalRetumberoColors
 import kotlin.math.roundToInt
 
 /**
- * Custom vertical EQ band slider matching PDF page 4:
- * dark recessed groove, glowing orange-red filled level from bottom, horizontal orange pill thumb,
- * and frequency label below ("31", "62", ..., "16K").
+ * Deslizador vertical de banda EQ estilo RETUMBÓN RD (PDF pág. 7):
+ * escala +8 / 0 / -8 dB, relleno carmesí intenso desde el fondo y etiqueta de frecuencia ISO.
  */
 @Composable
 fun VerticalEqSlider(
@@ -45,11 +43,13 @@ fun VerticalEqSlider(
     enabled: Boolean,
     onGainChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    compactWidth: Boolean = false,
 ) {
     val colors = LocalRetumberoColors.current
     val currentGain by rememberUpdatedState(gainDb.coerceIn(EQ_MIN_DB, EQ_MAX_DB))
     val currentCallback by rememberUpdatedState(onGainChange)
-    val thumbH = with(LocalDensity.current) { 10.dp.toPx() }
+    val thumbH = with(LocalDensity.current) { 8.dp.toPx() }
+    val colWidth = if (compactWidth) 26.dp else 32.dp
 
     Column(
         modifier = modifier,
@@ -60,7 +60,7 @@ fun VerticalEqSlider(
             text = dbText,
             color = if (enabled) colors.textSecondary else colors.textMuted,
             fontFamily = JetBrainsMonoFamily,
-            fontSize = 9.sp,
+            fontSize = 8.5.sp,
             maxLines = 1,
         )
 
@@ -68,7 +68,7 @@ fun VerticalEqSlider(
 
         Canvas(
             modifier = Modifier
-                .width(30.dp)
+                .width(colWidth)
                 .weight(1f)
                 .semantics { contentDescription = "Banda $label Hz: $dbText dB" }
                 .testTag("eq_band_$label")
@@ -92,28 +92,35 @@ fun VerticalEqSlider(
         ) {
             val w = size.width
             val h = size.height
-            val trackWidth = 6.dp.toPx()
+            val trackWidth = if (compactWidth) 4.5.dp.toPx() else 6.dp.toPx()
             val trackX = (w - trackWidth) / 2f
             val usableH = (h - thumbH).coerceAtLeast(1f)
 
             val norm = ((currentGain - EQ_MIN_DB) / (EQ_MAX_DB - EQ_MIN_DB)).coerceIn(0f, 1f)
             val thumbCenterY = thumbH / 2f + usableH * (1f - norm)
+            val centerZeroY = h / 2f
 
-            // Recessed track background
+            // Ranura vertical oscura + línea guía sutil de 0 dB
             drawRoundRect(
-                color = Color(0xFF0E0E11),
+                color = Color(0xFF1A1A20),
                 topLeft = Offset(trackX, 0f),
                 size = Size(trackWidth, h),
                 cornerRadius = CornerRadius(trackWidth / 2f, trackWidth / 2f),
             )
+            drawLine(
+                color = Color(0xFF34343E),
+                start = Offset(0f, centerZeroY),
+                end = Offset(w, centerZeroY),
+                strokeWidth = 1f,
+            )
 
-            // Active orange fill from bottom up to thumb
+            // Relleno rojo brillante desde la base hasta el nivel
             val fillHeight = (h - thumbCenterY).coerceAtLeast(0f)
             val activeColor = if (enabled) colors.accent else colors.textMuted
             val activeBright = if (enabled) colors.accentBright else colors.textMuted
             drawRoundRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(activeBright, activeColor, colors.accentDeep),
+                    colors = listOf(activeBright, activeColor, Color(0xFF5A0606)),
                     startY = thumbCenterY,
                     endY = h,
                 ),
@@ -122,20 +129,20 @@ fun VerticalEqSlider(
                 cornerRadius = CornerRadius(trackWidth / 2f, trackWidth / 2f),
             )
 
-            // Horizontal pill thumb
-            val thumbW = 18.dp.toPx()
+            // Indicador circular/píldora luminoso en la punta
+            val thumbW = if (compactWidth) 12.dp.toPx() else 16.dp.toPx()
             val thumbX = (w - thumbW) / 2f
             drawRoundRect(
-                color = activeBright.copy(alpha = 0.28f),
+                color = activeBright.copy(alpha = 0.25f),
                 topLeft = Offset(thumbX - 2.dp.toPx(), thumbCenterY - thumbH / 2f - 2.dp.toPx()),
                 size = Size(thumbW + 4.dp.toPx(), thumbH + 4.dp.toPx()),
-                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx()),
             )
             drawRoundRect(
                 color = if (enabled) activeBright else Color(0xFF555562),
                 topLeft = Offset(thumbX, thumbCenterY - thumbH / 2f),
                 size = Size(thumbW, thumbH),
-                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                cornerRadius = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx()),
             )
         }
 
@@ -143,10 +150,10 @@ fun VerticalEqSlider(
 
         Text(
             text = label,
-            color = colors.textPrimary,
+            color = colors.textSecondary,
             fontFamily = JetBrainsMonoFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = if (compactWidth) 8.5.sp else 9.5.sp,
             maxLines = 1,
         )
     }

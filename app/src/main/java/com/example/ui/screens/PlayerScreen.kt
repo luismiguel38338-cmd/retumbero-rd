@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -26,10 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.ContentCut
@@ -37,9 +33,10 @@ import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -47,21 +44,20 @@ import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -75,36 +71,48 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.audio.PlaybackUiState
-import com.example.model.EqPreset
-import com.example.model.EqualizerState
 import com.example.model.RepeatModeState
 import com.example.model.UserPlaylist
-import com.example.model.computeMiniEqBandsFrom10
 import com.example.ui.components.AlbumArtImage
-import com.example.ui.components.ColorfulSpectrumVisualizer
-import com.example.ui.components.VerticalEqSlider
+import com.example.ui.components.BottomNavTab
+import com.example.ui.components.RetumberoBottomBar
+import com.example.ui.components.RetumbonLogo
 import com.example.ui.components.formatDurationMs
+import com.example.ui.navigation.RetumberoRoute
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalRetumberoColors
 import com.example.ui.theme.SpaceGroteskFamily
 
+/**
+ * Pantalla 3 (PDF pág. 5): REPRODUCTOR (INICIO).
+ * - Barra superior: logo discreto + "RETUMBÓN RD", carpeta y menú de opciones (...)
+ * - Etiqueta "Ahora reproduciendo"
+ * - Portada grande cuadrada con bordes redondeados
+ * - Título y artista centrados + botón favorito sutil
+ * - Barra de progreso roja con tiempos
+ * - Controles: Aleatorio, Anterior, Pausa/Reproducir en círculo rojo, Siguiente, Repetir
+ * - Dos accesos directos inferiores: DSP (Motor de bajo) y ECUALIZADOR (31 bandas)
+ * - Barra fija inferior con 5 pestañas: INICIO · MI MÚSICA · BUSCAR · DSP · AJUSTES
+ */
 @Composable
 fun PlayerScreen(
     playbackState: PlaybackUiState,
-    spectrumBars: FloatArray,
+    playbackErrorMessage: String?,
     isFavorite: Boolean,
     showLyricsSetting: Boolean,
     currentLyrics: String?,
     playlists: List<UserPlaylist>,
-    onBack: () -> Unit,
+    hasAudioPermission: Boolean,
+    onRequestAudioPermission: () -> Unit,
     onPlayPauseClick: () -> Unit,
     onPreviousClick: () -> Unit,
     onNextClick: () -> Unit,
@@ -113,11 +121,11 @@ fun PlayerScreen(
     onCycleRepeat: () -> Unit,
     onToggleFavorite: () -> Unit,
     onAddToPlaylist: (String, Long) -> Unit,
-    onNavigateHome: () -> Unit,
-    onNavigateSearch: () -> Unit,
-    onNavigateLibrary: () -> Unit,
+    onNavigateBassEngine: () -> Unit,
     onNavigateEqualizer: () -> Unit,
     onNavigateEffects: () -> Unit,
+    onNavigateFolders: () -> Unit,
+    onNavigateToolsHub: () -> Unit,
     onNavigatePartyMode: () -> Unit,
     onNavigateRingtoneMaker: (Long?) -> Unit,
     onNavigateCarMode: () -> Unit,
@@ -126,21 +134,17 @@ fun PlayerScreen(
     onNavigateShareTrack: (Long?) -> Unit,
     onNavigateCastToTv: () -> Unit,
     onNavigateFloatingPlayer: () -> Unit,
-    onNavigateSettings: () -> Unit,
+    onNavigateAbRepeat: () -> Unit,
+    onNavigateVocalRemover: () -> Unit,
+    onNavigateSongCutter: (Long?) -> Unit,
+    onNavigateTab: (RetumberoRoute) -> Unit,
     modifier: Modifier = Modifier,
-    equalizerState: EqualizerState = EqualizerState(),
-    onMiniEqBandChange: (Int, Float) -> Unit = { _, _ -> },
-    onSelectEqPreset: (EqPreset) -> Unit = {},
-    onNavigateAbRepeat: () -> Unit = {},
-    onNavigateVocalRemover: () -> Unit = {},
-    onNavigateSongCutter: (Long?) -> Unit = {},
 ) {
     val colors = LocalRetumberoColors.current
     val track = playbackState.currentTrack
 
     var menuExpanded by remember { mutableStateOf(false) }
     var showingLyricsPanel by remember { mutableStateOf(false) }
-    var showMiniEq by remember { mutableStateOf(false) }
     var showAddPlaylistDialog by remember { mutableStateOf(false) }
 
     val durationMs = playbackState.durationMs.coerceAtLeast(1L)
@@ -158,13 +162,14 @@ fun PlayerScreen(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF1F1614),
-                        colors.background,
-                        Color(0xFF0B0B0D),
+                        Color(0xFF0A0A0C),
+                        Color.Black,
+                        Color.Black,
                     )
                 )
             )
-            .windowInsetsPadding(WindowInsets.statusBars),
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .testTag("player_screen"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
@@ -172,228 +177,239 @@ fun PlayerScreen(
                 .weight(1f)
                 .widthIn(max = 600.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Top Bar: Back, RETUMBERO RD, More menu
+            // Encabezado superior: Logo + RETUMBÓN RD a la izquierda; Carpeta y Opciones a la derecha
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
+                    .padding(top = 10.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.testTag("player_back_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Volver",
-                        tint = colors.textSecondary,
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RetumbonLogo(size = 24.dp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = Color.White)) { append("RETUMBÓN ") }
+                            withStyle(SpanStyle(color = colors.accentBright)) { append("RD") }
+                        },
+                        fontFamily = SpaceGroteskFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        letterSpacing = 0.8.sp,
                     )
                 }
 
-                Text(
-                    text = stringResource(R.string.app_name),
-                    color = colors.accent,
-                    fontFamily = SpaceGroteskFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    letterSpacing = 1.2.sp,
-                )
-
-                Box {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.testTag("player_more_button"),
+                        onClick = onNavigateFolders,
+                        modifier = Modifier.testTag("player_folders_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "Opciones del reproductor",
+                            imageVector = Icons.Rounded.Folder,
+                            contentDescription = "Carpetas",
                             tint = colors.textSecondary,
                         )
                     }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        containerColor = colors.surfaceElevated,
-                    ) {
-                        if (showLyricsSetting) {
+
+                    Box {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.testTag("player_more_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreHoriz,
+                                contentDescription = "Opciones",
+                                tint = colors.textSecondary,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            containerColor = colors.surfaceElevated,
+                        ) {
+                            if (showLyricsSetting) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (showingLyricsPanel) "Ver portada" else "Ver letra incrustada",
+                                            color = Color.White,
+                                        )
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.Lyrics, null, tint = colors.accentBright) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        showingLyricsPanel = !showingLyricsPanel
+                                    },
+                                )
+                            }
+                            if (track != null && playlists.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("Añadir a lista", color = Color.White) },
+                                    leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null, tint = colors.accentBright) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        showAddPlaylistDialog = true
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (showingLyricsPanel) "Ver portada" else "Ver letra de canción",
-                                        color = colors.textPrimary,
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Lyrics, null, tint = colors.accent)
-                                },
+                                text = { Text("Efectos espaciales", color = Color.White) },
+                                leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, tint = colors.accentBright) },
                                 onClick = {
                                     menuExpanded = false
-                                    showingLyricsPanel = !showingLyricsPanel
+                                    onNavigateEffects()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Centro de herramientas", color = Color.White) },
+                                leadingIcon = { Icon(Icons.Rounded.Apps, null, tint = colors.accentBright) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onNavigateToolsHub()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Modo Fiesta", color = Color.White) },
+                                leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, tint = colors.accent) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onNavigatePartyMode()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Modo Carro", color = Color.White) },
+                                leadingIcon = { Icon(Icons.Rounded.DirectionsCar, null, tint = colors.accentBright) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onNavigateCarMode()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Repetir A–B", color = Color.White) },
+                                leadingIcon = { Icon(Icons.Rounded.Repeat, null, tint = colors.accentBright) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onNavigateAbRepeat()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Quita la voz (Pista)", color = Color.White) },
+                                leadingIcon = { Icon(Icons.Rounded.RecordVoiceOver, null, tint = colors.accent) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onNavigateVocalRemover()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Recortar canción", color = Color.White) },
+                                leadingIcon = { Icon(Icons.Rounded.ContentCut, null, tint = colors.accentBright) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onNavigateSongCutter(track?.id)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Crear tono", color = Color.White) },
+                                leadingIcon = { Icon(Icons.Rounded.ContentCut, null, tint = colors.accent) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onNavigateRingtoneMaker(track?.id)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Velocidad y tono", color = Color.White) },
+                                leadingIcon = { Icon(Icons.Rounded.Speed, null, tint = colors.accentBright) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onNavigateSpeedPitch()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Editar canción", color = Color.White) },
+                                leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = colors.accent) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onNavigateEditTrack(track?.id)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Compartir", color = Color.White) },
+                                leadingIcon = { Icon(Icons.Rounded.Share, null, tint = colors.accentBright) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onNavigateShareTrack(track?.id)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Enviar a TV", color = Color.White) },
+                                leadingIcon = { Icon(Icons.Rounded.Cast, null, tint = colors.accent) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onNavigateCastToTv()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Mini reproductor flotante", color = Color.White) },
+                                leadingIcon = { Icon(Icons.Rounded.PictureInPictureAlt, null, tint = colors.accentBright) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onNavigateFloatingPlayer()
                                 },
                             )
                         }
-                        if (track != null && playlists.isNotEmpty()) {
-                            DropdownMenuItem(
-                                text = { Text("Añadir a lista", color = colors.textPrimary) },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.PlaylistAdd, null, tint = colors.accent)
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    showAddPlaylistDialog = true
-                                },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text("Efectos de sonido", color = colors.textPrimary) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.AutoAwesome, null, tint = colors.accent)
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onNavigateEffects()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Modo Fiesta", color = colors.textPrimary) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.AutoAwesome, null, tint = colors.accentBright)
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onNavigatePartyMode()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Repetir A–B", color = colors.textPrimary) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Repeat, null, tint = colors.accentBright)
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onNavigateAbRepeat()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Quita la voz (Modo Pista)", color = colors.textPrimary) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.RecordVoiceOver, null, tint = colors.accent)
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onNavigateVocalRemover()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Recortar canción", color = colors.textPrimary) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.ContentCut, null, tint = colors.accentBright)
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onNavigateSongCutter(track?.id)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Crear tono", color = colors.textPrimary) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.ContentCut, null, tint = colors.accent)
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onNavigateRingtoneMaker(track?.id)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Velocidad y tono", color = colors.textPrimary) },
-                            leadingIcon = { Icon(Icons.Rounded.Speed, null, tint = colors.accentBright) },
-                            onClick = {
-                                menuExpanded = false
-                                onNavigateSpeedPitch()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Editar canción", color = colors.textPrimary) },
-                            leadingIcon = { Icon(Icons.Rounded.Edit, null, tint = colors.accent) },
-                            onClick = {
-                                menuExpanded = false
-                                onNavigateEditTrack(track?.id)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Compartir canción", color = colors.textPrimary) },
-                            leadingIcon = { Icon(Icons.Rounded.Share, null, tint = colors.accentBright) },
-                            onClick = {
-                                menuExpanded = false
-                                onNavigateShareTrack(track?.id)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Enviar a la TV", color = colors.textPrimary) },
-                            leadingIcon = { Icon(Icons.Rounded.Cast, null, tint = colors.accent) },
-                            onClick = {
-                                menuExpanded = false
-                                onNavigateCastToTv()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Mini reproductor flotante", color = colors.textPrimary) },
-                            leadingIcon = { Icon(Icons.Rounded.PictureInPictureAlt, null, tint = colors.accentBright) },
-                            onClick = {
-                                menuExpanded = false
-                                onNavigateFloatingPlayer()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Modo Carro", color = colors.textPrimary) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.DirectionsCar, null, tint = colors.accentBright)
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onNavigateCarMode()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Ajustes", color = colors.textPrimary) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Settings, null, tint = colors.textSecondary)
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onNavigateSettings()
-                            },
-                        )
                     }
                 }
             }
 
-            Text(
-                text = stringResource(R.string.now_playing_eyebrow),
-                color = colors.textSecondary,
-                fontFamily = JetBrainsMonoFamily,
-                fontSize = 11.sp,
-                letterSpacing = 2.sp,
-            )
+            // "Ahora reproduciendo" alineado a la izquierda sobre la portada
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Ahora reproduciendo",
+                    color = colors.textSecondary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                if (playbackErrorMessage != null) {
+                    Text(
+                        text = playbackErrorMessage,
+                        color = colors.accentBright,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else if (!hasAudioPermission) {
+                    Text(
+                        text = "Permitir música local",
+                        color = colors.accentBright,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable(onClick = onRequestAudioPermission),
+                    )
+                }
+            }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Centerpiece: Large Album Art OR Offline Lyrics Card
+            // Portada grande cuadrada o letra local al tocar
             Box(
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .widthIn(max = 280.dp)
-                    .fillMaxWidth(0.78f)
+                    .widthIn(max = 320.dp)
+                    .fillMaxWidth(0.86f)
                     .aspectRatio(1f)
                     .shadow(
                         elevation = 24.dp,
                         shape = RoundedCornerShape(18.dp),
-                        ambientColor = colors.accent.copy(alpha = 0.35f),
-                        spotColor = colors.accent.copy(alpha = 0.4f),
+                        ambientColor = Color.Black,
+                        spotColor = colors.accent.copy(alpha = 0.25f),
                     )
                     .clickable(enabled = showLyricsSetting) {
                         showingLyricsPanel = !showingLyricsPanel
@@ -404,8 +420,8 @@ fun PlayerScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(colors.surface)
-                            .border(1.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                            .background(Color(0xFF121215))
+                            .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
                             .padding(16.dp),
                     ) {
                         Column(
@@ -414,16 +430,16 @@ fun PlayerScreen(
                                 .verticalScroll(rememberScrollState()),
                         ) {
                             Text(
-                                text = "LETRA INCRUSTADA (LOCAL)",
-                                color = colors.accent,
+                                text = "LETRA LOCAL",
+                                color = colors.accentBright,
                                 fontFamily = JetBrainsMonoFamily,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = currentLyrics ?: "Este archivo de audio no contiene letra incrustada (etiqueta ID3 USLT).\n\nArchivo: ${track?.filePath ?: "Local"}\nFormato: ${track?.formatLabel ?: "MP3"}",
-                                color = colors.textPrimary,
+                                text = currentLyrics ?: "Este archivo local no incluye letra incrustada.\n\nFormato: ${track?.formatLabel ?: "Audio local"}",
+                                color = Color.White,
                                 fontSize = 14.sp,
                                 lineHeight = 22.sp,
                             )
@@ -432,49 +448,63 @@ fun PlayerScreen(
                 } else {
                     AlbumArtImage(
                         artUri = track?.albumArtUri,
-                        contentDescription = "Portada grande de ${track?.title ?: "canción"}",
+                        contentDescription = "Portada de ${track?.title ?: "canción"}",
                         cornerRadius = 18.dp,
-                        iconSize = 72.dp,
+                        iconSize = 80.dp,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
-            // Track Title & Artist
-            Text(
-                text = track?.title ?: "Ninguna canción seleccionada",
-                color = colors.textPrimary,
-                fontFamily = SpaceGroteskFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = track?.artist ?: "Selecciona una pista de tu teléfono",
-                color = colors.textSecondary,
-                fontSize = 14.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
+            // Título + Artista + Corazón favorito sutil
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 36.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = track?.title ?: "Sin canción seleccionada",
+                        color = Color.White,
+                        fontFamily = SpaceGroteskFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 21.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = track?.artist ?: "Toca Mi Música para reproducir del teléfono",
+                        color = colors.textSecondary,
+                        fontSize = 14.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+
+                IconButton(
+                    onClick = onToggleFavorite,
+                    enabled = track != null,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .testTag("player_favorite_button"),
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = "Favorito",
+                        tint = if (isFavorite) colors.accentBright else colors.textMuted,
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Live Multi-Color Animated Bar Visualizer
-            ColorfulSpectrumVisualizer(
-                spectrumBars = spectrumBars,
-                isPlaying = playbackState.isPlaying,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Progress Slider + Timestamps
+            // Barra de progreso roja + tiempos
             Slider(
                 value = currentFraction,
                 onValueChange = { frac ->
@@ -488,11 +518,11 @@ fun PlayerScreen(
                 colors = SliderDefaults.colors(
                     thumbColor = colors.accentBright,
                     activeTrackColor = colors.accent,
-                    inactiveTrackColor = Color(0xFF2C2C34),
+                    inactiveTrackColor = Color(0xFF28282E),
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(28.dp)
+                    .height(26.dp)
                     .testTag("player_seek_slider"),
             )
             Row(
@@ -504,7 +534,7 @@ fun PlayerScreen(
                         if (isDraggingSeek) (dragSeekFraction * durationMs).toLong()
                         else playbackState.positionMs
                     ),
-                    color = colors.textSecondary,
+                    color = colors.accentBright,
                     fontFamily = JetBrainsMonoFamily,
                     fontSize = 12.sp,
                 )
@@ -516,9 +546,9 @@ fun PlayerScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // 5 Transport Controls: Shuffle, Prev, Play/Pause, Next, Repeat
+            // 5 controles de transporte: Aleatorio, Anterior, Pausa/Play círculo rojo, Siguiente, Repetir
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -532,7 +562,7 @@ fun PlayerScreen(
                         imageVector = Icons.Rounded.Shuffle,
                         contentDescription = "Aleatorio",
                         tint = if (playbackState.shuffleEnabled) colors.accentBright else colors.textSecondary,
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
 
@@ -543,20 +573,16 @@ fun PlayerScreen(
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = "Anterior",
-                        tint = colors.textPrimary,
+                        tint = Color.White,
                         modifier = Modifier.size(34.dp),
                     )
                 }
 
                 Box(
                     modifier = Modifier
-                        .size(70.dp)
+                        .size(66.dp)
                         .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(colors.accentBright, colors.accent, colors.accentDeep)
-                            )
-                        )
+                        .background(colors.accent)
                         .testTag("player_btn_play_pause")
                         .clickable(onClick = onPlayPauseClick),
                     contentAlignment = Alignment.Center,
@@ -565,7 +591,7 @@ fun PlayerScreen(
                         imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (playbackState.isPlaying) "Pausar" else "Reproducir",
                         tint = Color.White,
-                        modifier = Modifier.size(38.dp),
+                        modifier = Modifier.size(36.dp),
                     )
                 }
 
@@ -576,7 +602,7 @@ fun PlayerScreen(
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Siguiente",
-                        tint = colors.textPrimary,
+                        tint = Color.White,
                         modifier = Modifier.size(34.dp),
                     )
                 }
@@ -597,277 +623,49 @@ fun PlayerScreen(
                         } else {
                             colors.textSecondary
                         },
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Favorito, Mini Ecualizador, A-B, Modo Pista y Letra (Pantalla 52)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (showLyricsSetting) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (showingLyricsPanel) colors.accent.copy(alpha = 0.2f) else colors.surfaceElevated)
-                                .clickable { showingLyricsPanel = !showingLyricsPanel }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lyrics,
-                                contentDescription = "Ver letra",
-                                tint = if (showingLyricsPanel) colors.accent else colors.textSecondary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (showingLyricsPanel) "Portada" else "Letra",
-                                color = if (showingLyricsPanel) colors.accent else colors.textSecondary,
-                                fontSize = 11.sp,
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (showMiniEq) colors.accent else colors.surfaceElevated)
-                            .border(
-                                1.dp,
-                                if (showMiniEq) colors.accentBright else colors.border,
-                                RoundedCornerShape(10.dp),
-                            )
-                            .testTag("player_mini_eq_toggle")
-                            .clickable { showMiniEq = !showMiniEq }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = "Mini ecualizador",
-                            tint = if (showMiniEq) Color.White else colors.accentBright,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Mini EQ",
-                            color = if (showMiniEq) Color.White else colors.textPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.surfaceElevated)
-                            .testTag("player_ab_shortcut")
-                            .clickable(onClick = onNavigateAbRepeat)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "A–B",
-                            color = colors.accentBright,
-                            fontFamily = JetBrainsMonoFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.surfaceElevated)
-                            .testTag("player_vocal_remover_shortcut")
-                            .clickable(onClick = onNavigateVocalRemover)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Pista",
-                            color = colors.textPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .testTag("player_favorite_button")
-                        .clickable(enabled = track != null, onClick = onToggleFavorite)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = "Favorito",
-                        tint = if (isFavorite) colors.accentBright else colors.accent,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.favorite_label),
-                        color = if (isFavorite) colors.accentBright else colors.textSecondary,
-                        fontSize = 10.5.sp,
-                    )
-                }
-            }
-
-            // Panel deslizable de Mini Ecualizador (5 bandas macro + presets + acceso completo)
-            AnimatedVisibility(visible = showMiniEq) {
-                val miniLabels = listOf("Bajos", "Med.B", "Medios", "Med.A", "Brillos")
-                val miniValues = computeMiniEqBandsFrom10(equalizerState.bandGainsDb)
-                val panelShape = RoundedCornerShape(14.dp)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp, bottom = 6.dp)
-                        .clip(panelShape)
-                        .background(colors.surfaceElevated)
-                        .border(1.dp, colors.accent.copy(alpha = 0.5f), panelShape)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "MINI ECUALIZADOR",
-                            color = colors.accentBright,
-                            fontFamily = JetBrainsMonoFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(EqPreset.BACHATA, EqPreset.FLAT, EqPreset.URBANO).forEach { preset ->
-                                val active = equalizerState.preset == preset
-                                Text(
-                                    text = preset.label,
-                                    color = if (active) Color.White else colors.textSecondary,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (active) colors.accent else colors.surface)
-                                        .clickable { onSelectEqPreset(preset) }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(104.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        miniLabels.forEachIndexed { idx, lbl ->
-                            VerticalEqSlider(
-                                label = lbl,
-                                gainDb = miniValues.getOrElse(idx) { 0f },
-                                enabled = equalizerState.enabled,
-                                onGainChange = { db -> onMiniEqBandChange(idx, db) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxSize(),
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.surface)
-                            .border(1.dp, colors.accent.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                            .testTag("mini_eq_open_full_btn")
-                            .clickable(onClick = onNavigateEqualizer)
-                            .padding(vertical = 7.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "Ecualizador completo",
-                            color = colors.accentBright,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Player Quick Bottom Navigation (Inicio, Buscar, Biblioteca, Ecualizador — matching PDF page 3)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.surface)
-                .windowInsetsPadding(WindowInsets.navigationBars),
-        ) {
-            HorizontalDivider(thickness = 0.8.dp, color = colors.border.copy(alpha = 0.7f))
+            // Dos accesos directos: DSP (Motor de bajo) y ECUALIZADOR (31 bandas)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
+                    .padding(bottom = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                PlayerQuickTab(
-                    label = "Inicio",
-                    icon = Icons.Rounded.Home,
-                    active = true,
-                    onClick = onNavigateHome,
+                PlayerDspShortcutButton(
+                    label = "DSP",
+                    icon = Icons.Rounded.GraphicEq,
+                    onClick = onNavigateBassEngine,
+                    testTag = "player_shortcut_dsp",
                     modifier = Modifier.weight(1f),
                 )
-                PlayerQuickTab(
-                    label = "Buscar",
-                    icon = Icons.Outlined.Search,
-                    active = false,
-                    onClick = onNavigateSearch,
-                    modifier = Modifier.weight(1f),
-                )
-                PlayerQuickTab(
-                    label = "Biblioteca",
-                    icon = Icons.Outlined.LibraryMusic,
-                    active = false,
-                    onClick = onNavigateLibrary,
-                    modifier = Modifier.weight(1f),
-                )
-                PlayerQuickTab(
-                    label = "Ecualizador",
+                PlayerDspShortcutButton(
+                    label = "ECUALIZADOR",
                     icon = Icons.Rounded.Equalizer,
-                    active = false,
                     onClick = onNavigateEqualizer,
+                    testTag = "player_shortcut_equalizer",
                     modifier = Modifier.weight(1f),
                 )
             }
         }
+
+        // Barra fija inferior con 5 pestañas: INICIO · MI MÚSICA · BUSCAR · DSP · AJUSTES
+        RetumberoBottomBar(
+            currentTab = BottomNavTab.HOME,
+            onTabSelected = onNavigateTab,
+        )
     }
 
     if (showAddPlaylistDialog && track != null) {
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { showAddPlaylistDialog = false },
             containerColor = colors.surfaceElevated,
-            title = {
-                Text("Añadir a lista", color = colors.textPrimary, fontWeight = FontWeight.Bold)
-            },
+            title = { Text("Añadir a lista", color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     playlists.forEach { playlist ->
@@ -881,21 +679,15 @@ fun PlayerScreen(
                                 .padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(playlist.name, color = colors.textPrimary, fontSize = 15.sp)
-                            Text(
-                                "${playlist.trackIds.size} canciones",
-                                color = colors.textSecondary,
-                                fontSize = 12.sp,
-                            )
+                            Text(playlist.name, color = Color.White, fontSize = 15.sp)
+                            Text("${playlist.trackIds.size} canciones", color = colors.textSecondary, fontSize = 12.sp)
                         }
                     }
                 }
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = { showAddPlaylistDialog = false },
-                ) {
-                    Text("Cerrar", color = colors.accent)
+                TextButton(onClick = { showAddPlaylistDialog = false }) {
+                    Text("Cerrar", color = colors.accentBright)
                 }
             },
         )
@@ -903,32 +695,42 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun PlayerQuickTab(
+private fun PlayerDspShortcutButton(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    active: Boolean,
     onClick: () -> Unit,
+    testTag: String,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalRetumberoColors.current
-    val tint = if (active) colors.accent else colors.textSecondary
-    Column(
+    val shape = RoundedCornerShape(50)
+    Row(
         modifier = modifier
+            .height(48.dp)
+            .clip(shape)
+            .background(Color(0xFF141418))
+            .border(1.dp, Color(0xFF282830), shape)
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .testTag(testTag)
+            .padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(22.dp),
+            tint = colors.accentBright,
+            modifier = Modifier.size(18.dp),
         )
+        Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = label,
-            color = tint,
-            fontSize = 11.sp,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = Color.White,
+            fontFamily = SpaceGroteskFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.5.sp,
+            letterSpacing = 0.6.sp,
+            maxLines = 1,
         )
     }
 }

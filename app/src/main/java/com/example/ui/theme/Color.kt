@@ -2,19 +2,20 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val RetumberoOrange = Color(0xFFFF4D1A)
-val RetumberoOrangeBright = Color(0xFFFF6E38)
-val RetumberoOrangeDeep = Color(0xFFC92B08)
+// Paleta oficial RETUMBÓN RD: fondo negro puro y acento rojo profesional
+val RetumberoOrange = Color(0xFFE51919)
+val RetumberoOrangeBright = Color(0xFFFF3636)
+val RetumberoOrangeDeep = Color(0xFF9F0A0A)
 
-val ObsidianBg = Color(0xFF0D0D0F)
-val CharcoalSurface = Color(0xFF17171B)
-val ElevatedCard = Color(0xFF212127)
-val SubtleBorder = Color(0xFF2C2C34)
+val ObsidianBg = Color(0xFF000000)
+val CharcoalSurface = Color(0xFF121215)
+val ElevatedCard = Color(0xFF1A1A1E)
+val SubtleBorder = Color(0xFF28282F)
 
-val TextPrimary = Color(0xFFF5F5F7)
-val TextSecondary = Color(0xFF9C9CA8)
-val TextMuted = Color(0xFF6B6B76)
+val TextPrimary = Color(0xFFFFFFFF)
+val TextSecondary = Color(0xFFA2A2AC)
+val TextMuted = Color(0xFF6C6C75)
 
-val LedScreenBg = Color(0xFF0A0706)
-val LedAmberGlow = Color(0xFFFF6A2B)
-val LedAmberDim = Color(0xFF3D190C)
+val LedScreenBg = Color(0xFF050507)
+val LedAmberGlow = Color(0xFFFF3636)
+val LedAmberDim = Color(0xFF3A0C0C)

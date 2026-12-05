@@ -31,8 +31,23 @@ class MediaStoreRepository(private val context: Context) {
 
     private val albumArtBaseUri = Uri.parse("content://media/external/audio/albumart")
 
-    suspend fun loadAllRawTracks(sortOption: SortOption): List<Track> = withContext(Dispatchers.IO) {
-        val tracks = mutableListOf<Track>()
+    suspend fun loadAllRawTracks(sortOption: SortOption): List<Track> {
+        val full = mutableListOf<Track>()
+        loadRawTracksProgressive(sortOption) { batch ->
+            full.addAll(batch)
+        }
+        return full
+    }
+
+    /**
+     * Carga las canciones del teléfono por lotes en segundo plano:
+     * emite primero ~150 pistas para mostrar música al instante y luego lotes de 500
+     * para soportar bibliotecas de 10 000+ canciones sin trabarse ni agotar la memoria.
+     */
+    suspend fun loadRawTracksProgressive(
+        sortOption: SortOption,
+        onBatch: suspend (List<Track>) -> Unit,
+    ) = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
 
         val projectionList = mutableListOf(
@@ -58,7 +73,11 @@ class MediaStoreRepository(private val context: Context) {
             projectionList.add(MediaStore.Audio.Media.GENRE)
         }
 
-        val genreLookup = loadAudioGenreMap(resolver)
+        val genreLookup = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            loadAudioGenreMap(resolver)
+        } else {
+            emptyMap()
+        }
         val selection = "${MediaStore.Audio.Media.DURATION} > 0"
         val sortOrder = when (sortOption) {
             SortOption.TITLE -> "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
@@ -68,6 +87,9 @@ class MediaStoreRepository(private val context: Context) {
             SortOption.DURATION -> "${MediaStore.Audio.Media.DURATION} DESC"
             SortOption.SIZE_DESC -> "${MediaStore.Audio.Media.SIZE} DESC"
         }
+
+        val batch = ArrayList<Track>(500)
+        var emittedInitial = false
 
         runCatching {
             resolver.query(
@@ -98,43 +120,43 @@ class MediaStoreRepository(private val context: Context) {
                 } else -1
 
                 while (cursor.moveToNext()) {
-                    val id = cursor.getLong(idCol)
-                    val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: "Sin título"
-                    val rawArtist = cursor.getString(artistCol)
-                    val artist = if (rawArtist.isNullOrBlank() || rawArtist == "<unknown>") {
-                        "Artista desconocido"
-                    } else {
-                        rawArtist
-                    }
-                    val rawAlbum = cursor.getString(albumCol)
-                    val album = if (rawAlbum.isNullOrBlank() || rawAlbum == "<unknown>") {
-                        "Álbum desconocido"
-                    } else {
-                        rawAlbum
-                    }
-                    val albumId = cursor.getLong(albumIdCol)
-                    val duration = cursor.getLong(durationCol).coerceAtLeast(0L)
-                    val displayName = if (nameCol >= 0) cursor.getString(nameCol) else null
-                    val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol) else null
-                    val dateAdded = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
-                    val sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
-                    val yearVal = if (yearCol >= 0) cursor.getInt(yearCol).takeIf { it > 1900 }?.toString().orEmpty() else ""
-                    val rawGenre = if (genreCol >= 0) cursor.getString(genreCol).orEmpty() else ""
-                    val genreVal = normalizeGenreLabel(rawGenre.ifBlank { genreLookup[id].orEmpty() })
+                    val track = runCatching {
+                        val id = cursor.getLong(idCol)
+                        val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: "Sin título"
+                        val rawArtist = cursor.getString(artistCol)
+                        val artist = if (rawArtist.isNullOrBlank() || rawArtist == "<unknown>") {
+                            "Artista desconocido"
+                        } else {
+                            rawArtist
+                        }
+                        val rawAlbum = cursor.getString(albumCol)
+                        val album = if (rawAlbum.isNullOrBlank() || rawAlbum == "<unknown>") {
+                            "Álbum desconocido"
+                        } else {
+                            rawAlbum
+                        }
+                        val albumId = cursor.getLong(albumIdCol)
+                        val duration = cursor.getLong(durationCol).coerceAtLeast(0L)
+                        val displayName = if (nameCol >= 0) cursor.getString(nameCol) else null
+                        val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol) else null
+                        val dateAdded = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
+                        val sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
+                        val yearVal = if (yearCol >= 0) cursor.getInt(yearCol).takeIf { it > 1900 }?.toString().orEmpty() else ""
+                        val rawGenre = if (genreCol >= 0) cursor.getString(genreCol).orEmpty() else ""
+                        val genreVal = normalizeGenreLabel(rawGenre.ifBlank { genreLookup[id].orEmpty() })
 
-                    val relPath = when {
-                        relPathCol >= 0 -> cursor.getString(relPathCol)
-                        dataCol >= 0 -> cursor.getString(dataCol)?.substringBeforeLast('/', "")
-                        else -> null
-                    }
-                    val folderPath = normalizeFolderPath(relPath)
-                    val folderName = friendlyFolderName(folderPath)
+                        val relPath = when {
+                            relPathCol >= 0 -> cursor.getString(relPathCol)
+                            dataCol >= 0 -> cursor.getString(dataCol)?.substringBeforeLast('/', "")
+                            else -> null
+                        }
+                        val folderPath = normalizeFolderPath(relPath)
+                        val folderName = friendlyFolderName(folderPath)
 
-                    val contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
-                    val artUri = if (albumId > 0L) ContentUris.withAppendedId(albumArtBaseUri, albumId) else null
-                    val format = extractFormatLabel(displayName, mimeType)
+                        val contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+                        val artUri = if (albumId > 0L) ContentUris.withAppendedId(albumArtBaseUri, albumId) else null
+                        val format = extractFormatLabel(displayName, mimeType)
 
-                    tracks.add(
                         Track(
                             id = id,
                             title = title,
@@ -153,11 +175,21 @@ class MediaStoreRepository(private val context: Context) {
                             folderName = folderName,
                             folderPath = folderPath,
                         )
-                    )
+                    }.getOrNull() ?: continue
+
+                    batch.add(track)
+                    val targetChunk = if (!emittedInitial) 150 else 500
+                    if (batch.size >= targetChunk) {
+                        emittedInitial = true
+                        onBatch(batch.toList())
+                        batch.clear()
+                    }
                 }
             }
         }
-        tracks
+        if (batch.isNotEmpty()) {
+            onBatch(batch.toList())
+        }
     }
 
     fun applyOverridesAndFilter(

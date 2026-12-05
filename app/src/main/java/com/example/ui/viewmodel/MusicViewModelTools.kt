@@ -47,7 +47,7 @@ fun MusicViewModel.playVoiceRecording(item: VoiceRecordingItem) {
     val track = Track(
         id = -kotlin.math.abs(item.id.hashCode().toLong()).coerceAtLeast(1000L),
         title = item.title,
-        artist = "Grabadora Retumbero RD",
+        artist = "Grabadora RETUMBÓN RD",
         album = "Mis grabaciones",
         albumId = -1L,
         durationMs = item.durationMs,
@@ -182,9 +182,11 @@ fun MusicViewModel.restoreBackupFromUri(context: Context, uri: Uri, onResult: (B
         } else false
         if (ok) {
             val eq = container.preferencesRepository.equalizerStateFlow.first()
+            val bass = container.preferencesRepository.bassEngineStateFlow.first()
             val fx = container.preferencesRepository.soundEffectsFlow.first()
             val s = container.preferencesRepository.settingsFlow.first()
             updateEqualizer(eq)
+            updateBassEngineState(bass)
             updateEffects(fx)
             updateSettings(s)
         }

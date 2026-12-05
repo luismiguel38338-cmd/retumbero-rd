@@ -1,6 +1,10 @@
 package com.example
 
 import android.app.Application
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import com.example.audio.AudioConverterEngine
 import com.example.audio.AudioEffectsManager
 import com.example.audio.AudioRoutingMonitor
@@ -20,8 +24,9 @@ import com.example.data.CoverArtFetcher
 import com.example.data.MediaStoreRepository
 import com.example.data.PreferencesRepository
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.File
 
-class RetumberoApp : Application() {
+class RetumberoApp : Application(), ImageLoaderFactory {
 
     lateinit var container: AppContainer
         private set
@@ -29,6 +34,24 @@ class RetumberoApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+    }
+
+    override fun newImageLoader(): ImageLoader {
+        // Caché acotado para evitar saturación de memoria en bibliotecas de +10 000 carátulas
+        return ImageLoader.Builder(this)
+            .memoryCache {
+                MemoryCache.Builder(this)
+                    .maxSizePercent(0.15)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(File(cacheDir, "retumbon_covers_cache"))
+                    .maxSizeBytes(48L * 1024L * 1024L)
+                    .build()
+            }
+            .crossfade(true)
+            .build()
     }
 }
 

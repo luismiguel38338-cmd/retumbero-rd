@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -28,8 +29,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -37,138 +39,104 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
-import com.example.model.EQ_BAND_LABELS
+import com.example.audio.PlaybackUiState
 import com.example.model.EQ_PRO_BAND_LABELS
 import com.example.model.EqPreset
 import com.example.model.EqualizerState
-import com.example.ui.components.EqCurveCanvas
-import com.example.ui.components.RotaryKnob
+import com.example.ui.components.BottomNavTab
+import com.example.ui.components.DspCompactMiniPlayer
+import com.example.ui.components.DspRackSwitcher
+import com.example.ui.components.DspRackTab
+import com.example.ui.components.RetumberoBottomBar
 import com.example.ui.components.VerticalEqSlider
+import com.example.ui.navigation.RetumberoRoute
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalRetumberoColors
 import com.example.ui.theme.SpaceGroteskFamily
-import kotlin.math.roundToInt
 
+/**
+ * Pantalla 5 (PDF pág. 7): EQ 31 BANDAS.
+ * - Todas las 31 bandas ISO exactas (20 Hz – 20 kHz, +8 / 0 / -8 dB) en UNA sola rejilla
+ *   con desplazamiento horizontal suave.
+ * - Presets exactos: Plano, Bajo, Musicólogo, Bachata, Dembow y Personalizado.
+ * - Interruptor general del EQ (apagado = sonido original sin procesamiento).
+ * - Mini reproductor inferior + barra de 5 pestañas fijas.
+ */
 @Composable
 fun EqualizerScreen(
     eqState: EqualizerState,
+    playbackState: PlaybackUiState,
+    isFavorite: Boolean,
+    activeAutoEqReason: String?,
     onToggleEnabled: () -> Unit,
     onSelectPreset: (EqPreset) -> Unit,
-    onBandChange: (Int, Float) -> Unit,
-    onBassBoostChange: (Int) -> Unit,
-    onVirtualizerChange: (Int) -> Unit,
+    onProBandChange: (Int, Float) -> Unit,
+    onPlayPauseClick: () -> Unit,
+    onPreviousClick: () -> Unit,
+    onNextClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onOpenPlayer: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenEqPerSong: () -> Unit,
+    onOpenAutoGenreEq: () -> Unit,
+    onOpenRtaAnalyzer: () -> Unit,
+    onSelectDspRoute: (RetumberoRoute) -> Unit,
+    onNavigateTab: (RetumberoRoute) -> Unit,
     modifier: Modifier = Modifier,
-    activeAutoEqReason: String? = null,
-    onToggleProMode: (Boolean) -> Unit = {},
-    onProBandChange: (Int, Float) -> Unit = { _, _ -> },
-    onOpenEqPerSong: () -> Unit = {},
-    onOpenAutoGenreEq: () -> Unit = {},
-    onOpenRtaAnalyzer: () -> Unit = {},
 ) {
     val colors = LocalRetumberoColors.current
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF161313),
-                        colors.background,
-                        colors.background,
-                    )
-                )
-            )
+            .background(Color.Black)
             .windowInsetsPadding(WindowInsets.statusBars),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 620.dp)
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .padding(horizontal = 16.dp),
         ) {
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Encabezado: RETUMBERO RD + Ecualizador + Modo PRO + Switch Maestro
+            // Encabezado estilo captura: «Ecualizador 31 Bandas» + interruptor maestro + engranaje
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        color = colors.accent,
-                        fontFamily = SpaceGroteskFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        letterSpacing = 1.sp,
-                    )
-                    Text(
-                        text = if (eqState.isProMode) "Ecualizador PRO (31)" else stringResource(R.string.equalizer_title),
-                        color = colors.textPrimary,
-                        fontFamily = SpaceGroteskFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = if (eqState.isProMode) 22.sp else 26.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                // Selector Modo PRO 31 bandas
-                val proShape = RoundedCornerShape(12.dp)
-                Row(
-                    modifier = Modifier
-                        .padding(end = 8.dp)
-                        .clip(proShape)
-                        .background(
-                            if (eqState.isProMode) colors.accent else colors.surfaceElevated
-                        )
-                        .border(
-                            1.dp,
-                            if (eqState.isProMode) colors.accentBright else colors.border,
-                            proShape,
-                        )
-                        .testTag("eq_pro_mode_switch")
-                        .clickable { onToggleProMode(!eqState.isProMode) }
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = "Modo PRO 31 bandas",
-                        tint = if (eqState.isProMode) Color.White else colors.accentBright,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (eqState.isProMode) "31 PRO" else "Modo PRO",
-                        color = if (eqState.isProMode) Color.White else colors.textPrimary,
-                        fontFamily = JetBrainsMonoFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.5.sp,
-                    )
-                }
+                Text(
+                    text = "Ecualizador 31 Bandas",
+                    color = Color.White,
+                    fontFamily = SpaceGroteskFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 21.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = if (eqState.enabled) "Activo" else "Original",
+                        text = if (eqState.enabled) "ON" else "OFF",
                         color = if (eqState.enabled) colors.accentBright else colors.textMuted,
                         fontFamily = JetBrainsMonoFamily,
-                        fontSize = 10.5.sp,
-                        modifier = Modifier.padding(end = 6.dp),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(end = 4.dp),
                     )
                     Switch(
                         checked = eqState.enabled,
@@ -177,15 +145,78 @@ fun EqualizerScreen(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = colors.accent,
                             uncheckedThumbColor = colors.textSecondary,
-                            uncheckedTrackColor = colors.surfaceElevated,
+                            uncheckedTrackColor = Color(0xFF1F1F26),
                         ),
                         modifier = Modifier.testTag("eq_master_switch"),
                     )
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("eq_settings_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Ajustes",
+                            tint = colors.accentBright,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            DspRackSwitcher(
+                activeTab = DspRackTab.EQ31,
+                onSelectRoute = onSelectDspRoute,
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Fila de presets exactos: Plano, Bajo, Musicólogo, Bachata, Dembow, Personalizado
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                items(EqPreset.entries) { preset ->
+                    val selected = eqState.preset == preset
+                    val pillShape = RoundedCornerShape(12.dp)
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 38.dp)
+                            .clip(pillShape)
+                            .background(
+                                if (selected) {
+                                    Brush.horizontalGradient(listOf(colors.accentBright, colors.accent))
+                                } else {
+                                    Brush.horizontalGradient(listOf(Color(0xFF121216), Color(0xFF121216)))
+                                }
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) colors.accentBright else Color(0xFF282832),
+                                shape = pillShape,
+                            )
+                            .testTag("eq_preset_${preset.name}")
+                            .clickable { onSelectPreset(preset) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = preset.label,
+                            color = if (selected) Color.White else colors.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
 
             if (!activeAutoEqReason.isNullOrBlank() && eqState.enabled) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -215,56 +246,92 @@ fun EqualizerScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Presets desplazables (Personalizado, Bajos Potentes, Bachata, Merengue, Urbano, Balada, Plano)
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 2.dp),
-                modifier = Modifier.fillMaxWidth(),
+            // Rejilla ÚNICA con desplazamiento horizontal de las 31 bandas ISO (+8 / 0 / -8 dB)
+            val gridShape = RoundedCornerShape(16.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(gridShape)
+                    .background(Color(0xFF0A0A0D))
+                    .border(1.dp, Color(0xFF22222A), gridShape)
+                    .padding(horizontal = 8.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(EqPreset.entries) { preset ->
-                    val selected = eqState.preset == preset
-                    val pillShape = RoundedCornerShape(18.dp)
-                    Box(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(pillShape)
-                            .background(
-                                if (selected) {
-                                    Brush.verticalGradient(
-                                        colors = listOf(colors.accentBright, colors.accent)
-                                    )
-                                } else {
-                                    Brush.verticalGradient(
-                                        colors = listOf(colors.surfaceElevated, colors.surface)
-                                    )
-                                }
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (selected) colors.accentBright else colors.accent.copy(alpha = 0.7f),
-                                shape = pillShape,
-                            )
-                            .testTag("eq_preset_${preset.name}")
-                            .clickable { onSelectPreset(preset) }
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
+                // Escala fija izquierda: +8 dB · 0 dB · -8 dB
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(top = 18.dp, bottom = 22.dp, end = 6.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    Text(
+                        text = "+8 dB",
+                        color = colors.accentBright,
+                        fontFamily = JetBrainsMonoFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.5.sp,
+                    )
+                    Text(
+                        text = "0 dB",
+                        color = colors.textSecondary,
+                        fontFamily = JetBrainsMonoFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 9.5.sp,
+                    )
+                    Text(
+                        text = "-8 dB",
+                        color = colors.textMuted,
+                        fontFamily = JetBrainsMonoFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 9.5.sp,
+                    )
+                }
+
+                // Rejilla continua de 31 bandas ISO (20 Hz – 20 kHz)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .drawBehind {
+                            val topY = 18.dp.toPx()
+                            val bottomY = size.height - 22.dp.toPx()
+                            val midY = (topY + bottomY) / 2f
+                            val quarterTop = (topY + midY) / 2f
+                            val quarterBot = (midY + bottomY) / 2f
+
+                            drawLine(Color(0xFF1A1A22), Offset(0f, topY), Offset(size.width, topY), 1f)
+                            drawLine(Color(0xFF16161C), Offset(0f, quarterTop), Offset(size.width, quarterTop), 1f)
+                            drawLine(colors.accent.copy(alpha = 0.25f), Offset(0f, midY), Offset(size.width, midY), 1.2f)
+                            drawLine(Color(0xFF16161C), Offset(0f, quarterBot), Offset(size.width, quarterBot), 1f)
+                            drawLine(Color(0xFF1A1A22), Offset(0f, bottomY), Offset(size.width, bottomY), 1f)
+                        },
+                ) {
+                    LazyRow(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
                     ) {
-                        Text(
-                            text = preset.label.replace(" ", "\n"),
-                            color = if (selected) Color.White else colors.textPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 13.sp,
-                            maxLines = 2,
-                        )
+                        itemsIndexed(EQ_PRO_BAND_LABELS) { idx, label ->
+                            VerticalEqSlider(
+                                label = label,
+                                gainDb = eqState.proBandGainsDb.getOrElse(idx) { 0f },
+                                enabled = eqState.enabled,
+                                onGainChange = { db -> onProBandChange(idx, db) },
+                                compactWidth = true,
+                                modifier = Modifier
+                                    .width(30.dp)
+                                    .fillMaxHeight(),
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // Accesos rápidos inteligentes del Ecualizador (Pantalla 34)
+            // Accesos rápidos compactos a herramientas inteligentes del EQ
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -292,174 +359,25 @@ fun EqualizerScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Curva de respuesta de frecuencia en vivo (10 o 31 bandas)
-            val curveGains = if (eqState.isProMode) eqState.proBandGainsDb else eqState.bandGainsDb
-            EqCurveCanvas(
-                bandGainsDb = curveGains,
-                enabled = eqState.enabled,
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Tarjeta de deslizador: 10 bandas clásicas o 31 bandas ISO PRO
-            val slidersShape = RoundedCornerShape(16.dp)
-            if (eqState.isProMode) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .clip(slidersShape)
-                        .background(colors.surface)
-                        .border(1.dp, colors.accent.copy(alpha = 0.55f), slidersShape)
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "31 BANDAS ISO (20 Hz – 16 kHz) · Desliza →",
-                            color = colors.textSecondary,
-                            fontFamily = JetBrainsMonoFamily,
-                            fontSize = 10.sp,
-                        )
-                        Text(
-                            text = "Volver a 10 bandas",
-                            color = colors.accentBright,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onToggleProMode(false) }
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                .testTag("eq_back_to_10_bands"),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        contentPadding = PaddingValues(horizontal = 4.dp),
-                    ) {
-                        itemsIndexed(EQ_PRO_BAND_LABELS) { idx, label ->
-                            VerticalEqSlider(
-                                label = label,
-                                gainDb = eqState.proBandGainsDb.getOrElse(idx) { 0f },
-                                enabled = eqState.enabled,
-                                onGainChange = { db -> onProBandChange(idx, db) },
-                                modifier = Modifier
-                                    .width(34.dp)
-                                    .fillMaxHeight(),
-                            )
-                        }
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .clip(slidersShape)
-                        .background(colors.surface)
-                        .border(1.dp, colors.border.copy(alpha = 0.7f), slidersShape)
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    EQ_BAND_LABELS.forEachIndexed { idx, label ->
-                        VerticalEqSlider(
-                            label = label,
-                            gainDb = eqState.bandGainsDb.getOrElse(idx) { 0f },
-                            enabled = eqState.enabled,
-                            onGainChange = { db -> onBandChange(idx, db) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxSize(),
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Perillas inferiores: Refuerzo de bajos & Virtualizador
-            val knobsShape = RoundedCornerShape(16.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(knobsShape)
-                    .background(colors.surface)
-                    .border(1.dp, colors.border.copy(alpha = 0.7f), knobsShape)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    RotaryKnob(
-                        value = eqState.bassBoostPercent / 100f,
-                        onValueChange = { onBassBoostChange((it * 100f).roundToInt()) },
-                        description = "Perilla de refuerzo de bajos",
-                        size = 70.dp,
-                        ringThickness = 5.dp,
-                        showTickDots = false,
-                        modifier = Modifier.testTag("eq_knob_bass"),
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.bass_boost_label),
-                        color = colors.textSecondary,
-                        fontSize = 11.5.sp,
-                    )
-                    Text(
-                        text = "${eqState.bassBoostPercent}%",
-                        color = colors.accentBright,
-                        fontFamily = SpaceGroteskFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                    )
-                }
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    RotaryKnob(
-                        value = eqState.virtualizerPercent / 100f,
-                        onValueChange = { onVirtualizerChange((it * 100f).roundToInt()) },
-                        description = "Perilla de virtualizador",
-                        size = 70.dp,
-                        ringThickness = 5.dp,
-                        showTickDots = false,
-                        modifier = Modifier.testTag("eq_knob_virtualizer"),
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.virtualizer_label),
-                        color = colors.textSecondary,
-                        fontSize = 11.5.sp,
-                    )
-                    Text(
-                        text = "${eqState.virtualizerPercent}%",
-                        color = colors.accentBright,
-                        fontFamily = SpaceGroteskFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
         }
+
+        DspCompactMiniPlayer(
+            playbackState = playbackState,
+            isFavorite = isFavorite,
+            onPlayPauseClick = onPlayPauseClick,
+            onPreviousClick = onPreviousClick,
+            onNextClick = onNextClick,
+            onToggleFavorite = onToggleFavorite,
+            onBarClick = onOpenPlayer,
+            showPreviousAndLabel = true,
+            modifier = Modifier.widthIn(max = 620.dp),
+        )
+
+        RetumberoBottomBar(
+            currentTab = BottomNavTab.DSP,
+            onTabSelected = onNavigateTab,
+        )
     }
 }
 
@@ -476,8 +394,8 @@ private fun EqQuickActionChip(
     Row(
         modifier = modifier
             .clip(shape)
-            .background(colors.surfaceElevated)
-            .border(1.dp, colors.border.copy(alpha = 0.8f), shape)
+            .background(Color(0xFF121216))
+            .border(1.dp, Color(0xFF24242C), shape)
             .testTag(testTag)
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 7.dp),
@@ -501,4 +419,3 @@ private fun EqQuickActionChip(
         )
     }
 }
-

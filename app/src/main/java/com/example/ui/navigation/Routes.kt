@@ -13,6 +13,9 @@ sealed interface RetumberoRoute {
     data object Player : RetumberoRoute
 
     @Serializable
+    data object BassEngine : RetumberoRoute
+
+    @Serializable
     data object Equalizer : RetumberoRoute
 
     @Serializable
@@ -20,6 +23,9 @@ sealed interface RetumberoRoute {
 
     @Serializable
     data class Library(val focusSearch: Boolean = false) : RetumberoRoute
+
+    @Serializable
+    data object Search : RetumberoRoute
 
     @Serializable
     data object Settings : RetumberoRoute

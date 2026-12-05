@@ -1,4 +1,4 @@
-name: Build Retumbero RD Android APK
+name: Build RETUMBÓN RD Android APK
 
 on:
   push:
@@ -84,13 +84,13 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: retumbero-rd-test-report
+          name: retumbon-rd-test-report
           path: ${{ steps.locate.outputs.project_dir }}/app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: retumbero-rd-debug-apk
+          name: retumbon-rd-debug-apk
           path: ${{ steps.locate.outputs.project_dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

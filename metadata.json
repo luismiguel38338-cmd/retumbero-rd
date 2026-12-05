@@ -1,6 +1,6 @@
 {
-  "name": "RETUMBERO RD",
-  "description": "Reproductor de música local estilo estéreo de carro con ecualizador de 10 bandas en tiempo real y Modo Retumbe, por LM Produce.",
+  "name": "RETUMBÓN RD",
+  "description": "Reproductor de música local profesional estilo negro y rojo con motor de reconstrucción de bajos, ecualizador de 31 bandas y efectos espaciales en tiempo real, por LM Produce.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

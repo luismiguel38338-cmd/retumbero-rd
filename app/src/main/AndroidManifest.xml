@@ -91,7 +91,7 @@
         <receiver
             android:name=".widget.RetumberoLargeWidgetProvider"
             android:exported="true"
-            android:label="RETUMBERO RD (Completo)">
+            android:label="RETUMBÓN RD (Completo)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.lmproduce.retumberord.WIDGET_PLAY_PAUSE" />
@@ -107,7 +107,7 @@
         <receiver
             android:name=".widget.RetumberoCompactWidgetProvider"
             android:exported="true"
-            android:label="RETUMBERO RD (Compacto)">
+            android:label="RETUMBÓN RD (Compacto)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

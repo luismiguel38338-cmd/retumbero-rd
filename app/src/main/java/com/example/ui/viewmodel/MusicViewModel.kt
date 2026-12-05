@@ -20,6 +20,7 @@ import com.example.model.Album
 import com.example.model.AppSettings
 import com.example.model.Artist
 import com.example.model.AutoCoverResultItem
+import com.example.model.BassEngineState
 import com.example.model.DuplicateGroup
 import com.example.model.EQ_MAX_DB
 import com.example.model.EQ_MIN_DB
@@ -53,6 +54,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -66,6 +68,12 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
     private val audioProcessor = container.audioProcessor
 
     val tutorialSeen: StateFlow<Boolean?> = prefs.tutorialSeenFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val termsAccepted: StateFlow<Boolean?> = prefs.termsAcceptedFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val initialSetupCompleted: StateFlow<Boolean?> = prefs.initialSetupCompletedFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _hasPermission = MutableStateFlow(false)
@@ -88,27 +96,31 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
         hiddenFolders,
     ) { raw, overrides, hidden ->
         mediaStore.applyOverridesAndFilter(raw, overrides, hidden)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val folders: StateFlow<List<MusicFolder>> = combine(_rawTracks, hiddenFolders) { raw, hidden ->
         mediaStore.buildFoldersList(raw, hidden)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val albums: StateFlow<List<Album>> = combine(allTracks) { arr ->
         mediaStore.groupAlbums(arr[0])
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val artists: StateFlow<List<Artist>> = combine(allTracks) { arr ->
         mediaStore.groupArtists(arr[0])
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val highResTracks: StateFlow<List<Track>> = combine(allTracks) { arr ->
+        arr[0].filter { it.isHighResolution }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val genres: StateFlow<List<GenreSummary>> = combine(allTracks) { arr ->
         mediaStore.groupGenres(arr[0])
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val duplicateGroups: StateFlow<List<DuplicateGroup>> = combine(allTracks) { arr ->
         mediaStore.findDuplicateGroups(arr[0])
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -124,6 +136,9 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
 
     private val _eqState = MutableStateFlow(EqualizerState())
     val equalizerState: StateFlow<EqualizerState> = _eqState.asStateFlow()
+
+    private val _bassEngineState = MutableStateFlow(BassEngineState())
+    val bassEngineState: StateFlow<BassEngineState> = _bassEngineState.asStateFlow()
 
     private val _fxState = MutableStateFlow(SoundEffectsState())
     val soundEffectsState: StateFlow<SoundEffectsState> = _fxState.asStateFlow()
@@ -185,8 +200,10 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val playbackState: StateFlow<PlaybackUiState> = playback.state
+    val playbackErrorMessage: StateFlow<String?> = playback.playbackErrorFlow
     val spectrumBars: StateFlow<FloatArray> = audioProcessor.spectrumFlow
     val bassPunchFlow: StateFlow<Float> = audioProcessor.bassPunchFlow
+    val bassMeterBars: StateFlow<List<Float>> = audioProcessor.bassMeterBarsFlow
     val liveTelemetry: StateFlow<LiveProcessorTelemetry> = audioProcessor.liveTelemetryFlow
     val dangerousLevelAlert: StateFlow<Boolean> = audioProcessor.dangerousLevelFlow
     val isAlarmRinging: StateFlow<Boolean> = container.musicAlarmScheduler.isRinging
@@ -237,9 +254,10 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
                 it.album.lowercase().contains(q) ||
                 it.genre.lowercase().contains(q)
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private var flashJob: Job? = null
+    private var scanJob: Job? = null
     private var preRetumbeFxSnapshot: SoundEffectsState? = null
     private var preRetumbeEqSnapshot: EqualizerState? = null
     private var baseManualEqSnapshot: EqualizerState? = null
@@ -287,6 +305,7 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             _eqState.value = prefs.equalizerStateFlow.first()
             baseManualEqSnapshot = _eqState.value
+            _bassEngineState.value = prefs.bassEngineStateFlow.first()
             _fxState.value = prefs.soundEffectsFlow.first()
             _settings.value = prefs.settingsFlow.first()
             _liveProcessorState.value = prefs.liveProcessorStateFlow.first()
@@ -349,19 +368,66 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
         viewModelScope.launch { prefs.setTutorialSeen(true) }
     }
 
+    fun acceptTermsAndContinue() {
+        viewModelScope.launch { prefs.setTermsAccepted(true) }
+    }
+
+    fun withdrawTermsConsent() {
+        viewModelScope.launch { prefs.setTermsAccepted(false) }
+    }
+
+    fun completeInitialSetup(
+        bassEngineEnabled: Boolean,
+        safeVolume90Enabled: Boolean,
+        speakerProtectionEnabled: Boolean,
+        autoCoverArtEnabled: Boolean,
+    ) {
+        updateBassEngineState(_bassEngineState.value.copy(enabled = bassEngineEnabled))
+        val targetVolLimit = if (safeVolume90Enabled) 90 else 100
+        val nextSettings = _settings.value.copy(
+            safeVolumeLimitPercent = targetVolLimit,
+            speakerProtection = speakerProtectionEnabled,
+            autoCoverArtEnabled = autoCoverArtEnabled,
+        )
+        updateSettings(nextSettings)
+        if (playbackState.value.volumeFraction > targetVolLimit / 100f) {
+            playback.setVolumeFraction(targetVolLimit / 100f)
+        }
+        viewModelScope.launch {
+            prefs.setInitialSetupCompleted(true)
+        }
+        if (autoCoverArtEnabled && _hasPermission.value && allTracks.value.isNotEmpty()) {
+            val overrides = metadataOverrides.value
+            val missing = allTracks.value.filter { track ->
+                overrides[track.id]?.customArtPath.isNullOrBlank() && track.albumArtUri == null
+            }
+            if (missing.isNotEmpty() && isNetworkAvailable()) {
+                searchMissingCovers(missing)
+            }
+        }
+    }
+
     fun onPermissionUpdated(granted: Boolean) {
         _hasPermission.value = granted
         if (granted) rescanLibrary()
     }
 
     fun rescanLibrary() {
-        viewModelScope.launch {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
             _isScanning.value = true
             val sort = _settings.value.sortOption
-            val loaded = mediaStore.loadAllRawTracks(sort)
-            _rawTracks.value = loaded
-            val existingKnown = prefs.knownTrackDiscoveredFlow.first()
-            prefs.recordDiscoveredTracks(loaded.map { it.id }, isInitialBaseline = existingKnown.isEmpty())
+            val accumulated = ArrayList<Track>(512)
+            mediaStore.loadRawTracksProgressive(sort) { batch ->
+                accumulated.addAll(batch)
+                _rawTracks.value = accumulated.toList()
+            }
+            if (accumulated.isEmpty()) {
+                _rawTracks.value = emptyList()
+            } else {
+                val existingKnown = prefs.knownTrackDiscoveredFlow.first()
+                prefs.recordDiscoveredTracks(accumulated.map { it.id }, isInitialBaseline = existingKnown.isEmpty())
+            }
             _isScanning.value = false
         }
     }
@@ -458,13 +524,27 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
     }
 
     fun selectEqPreset(preset: EqPreset) {
-        val proBands = interpolate10To31(preset.gainsDb)
+        if (preset == EqPreset.CUSTOM) {
+            viewModelScope.launch {
+                val (custom10, custom31) = prefs.customEqBandsFlow.first()
+                updateEqualizer(
+                    _eqState.value.copy(
+                        enabled = true,
+                        preset = EqPreset.CUSTOM,
+                        bandGainsDb = custom10,
+                        proBandGainsDb = custom31,
+                    ),
+                    fromUserAdjustment = true,
+                )
+            }
+            return
+        }
         updateEqualizer(
             _eqState.value.copy(
                 enabled = true,
                 preset = preset,
                 bandGainsDb = preset.gainsDb.toList(),
-                proBandGainsDb = proBands,
+                proBandGainsDb = preset.proGains31Db.toList(),
             ),
             fromUserAdjustment = true,
         )
@@ -537,7 +617,7 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
                     currentEq.copy(
                         preset = mappedPreset,
                         bandGainsDb = mappedPreset.gainsDb.toList(),
-                        proBandGainsDb = interpolate10To31(mappedPreset.gainsDb),
+                        proBandGainsDb = mappedPreset.proGains31Db.toList(),
                     )
                 )
                 return
@@ -559,6 +639,42 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
         }
     }
 
+    // --- Motor de Bajo (DSP principal de RETUMBÓN RD) y Efectos Espaciales ---
+
+    fun setBassEngineEnabled(enabled: Boolean) {
+        updateBassEngineState(_bassEngineState.value.copy(enabled = enabled))
+    }
+
+    fun setBassEngineIntensity(percent: Int) {
+        updateBassEngineState(_bassEngineState.value.copy(intensityPercent = percent.coerceIn(0, 100)))
+    }
+
+    fun setBassEngineSweepHz(hz: Float) {
+        updateBassEngineState(_bassEngineState.value.copy(sweepHz = hz.coerceIn(35f, 80f)))
+    }
+
+    fun setBassEngineWidth(percent: Int) {
+        updateBassEngineState(_bassEngineState.value.copy(widthPercent = percent.coerceIn(0, 100)))
+    }
+
+    fun setBassReverbEnabled(enabled: Boolean) {
+        updateEffects(_fxState.value.copy(bassReverbEnabled = enabled))
+    }
+
+    fun setBassReverbAmountPercent(percent: Int) {
+        val p = percent.coerceIn(0, 100)
+        updateEffects(_fxState.value.copy(bassReverbAmountPercent = p))
+    }
+
+    fun setStereoExpanderEnabled(enabled: Boolean) {
+        updateEffects(_fxState.value.copy(stereoExpanderEnabled = enabled))
+    }
+
+    fun setStereoExpanderAmountPercent(percent: Int) {
+        val p = percent.coerceIn(0, 100)
+        updateEffects(_fxState.value.copy(stereoExpanderAmountPercent = p))
+    }
+
     // --- Efectos y Subwoofer ---
 
     fun toggleRetumbeMode() {
@@ -573,7 +689,7 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
                     enabled = true,
                     preset = EqPreset.HEAVY_BASS,
                     bandGainsDb = EqPreset.HEAVY_BASS.gainsDb,
-                    proBandGainsDb = interpolate10To31(EqPreset.HEAVY_BASS.gainsDb),
+                    proBandGainsDb = EqPreset.HEAVY_BASS.proGains31Db,
                     bassBoostPercent = 95,
                 ),
                 fromUserAdjustment = false,
@@ -703,6 +819,7 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
             prefs.resetAllSettings()
             _eqState.value = EqualizerState()
             baseManualEqSnapshot = _eqState.value
+            _bassEngineState.value = BassEngineState()
             _fxState.value = SoundEffectsState()
             _settings.value = AppSettings()
             _liveProcessorState.value = LiveProcessorState()
@@ -807,6 +924,12 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
         viewModelScope.launch { prefs.saveSettings(next) }
     }
 
+    internal fun updateBassEngineState(next: BassEngineState) {
+        _bassEngineState.value = next
+        syncDspAndPlayback()
+        viewModelScope.launch { prefs.saveBassEngine(next) }
+    }
+
     internal fun updateLiveProcessorState(next: LiveProcessorState) {
         _liveProcessorState.value = next
         syncDspAndPlayback()
@@ -815,7 +938,7 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
 
     internal fun syncDspAndPlayback() {
         val s = _settings.value
-        effectsManager.applyStates(_eqState.value, _fxState.value, s)
+        effectsManager.applyStates(_eqState.value, _fxState.value, s, _bassEngineState.value)
         audioProcessor.updateLiveProcessor(_liveProcessorState.value)
         playback.updatePlaybackSettings(
             crossfadeSec = s.crossfadeSeconds,

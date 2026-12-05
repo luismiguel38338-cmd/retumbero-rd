@@ -6,13 +6,14 @@ import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
 import androidx.media3.common.C
 import com.example.model.AppSettings
+import com.example.model.BassEngineState
 import com.example.model.EqualizerState
 import com.example.model.SoundEffectsState
 import kotlin.math.max
 
 /**
- * Manages Android native audiofx effects (BassBoost, Virtualizer, PresetReverb, LoudnessEnhancer)
- * bound directly to ExoPlayer's audioSessionId, working in harmony with RetumberoAudioProcessor.
+ * Administra los efectos nativos de Android (BassBoost, Virtualizer, PresetReverb, LoudnessEnhancer)
+ * enlazados al audioSessionId de ExoPlayer en coordinación con RetumberoAudioProcessor.
  */
 class AudioEffectsManager(
     private val audioProcessor: RetumberoAudioProcessor,
@@ -26,11 +27,12 @@ class AudioEffectsManager(
     private var lastEqState = EqualizerState()
     private var lastEffectsState = SoundEffectsState()
     private var lastSettings = AppSettings()
+    private var lastBassEngine = BassEngineState()
 
     fun attachToSession(sessionId: Int) {
         if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId == 0) return
         if (sessionId == currentSessionId && bassBoost != null) {
-            applyStates(lastEqState, lastEffectsState, lastSettings)
+            applyStates(lastEqState, lastEffectsState, lastSettings, lastBassEngine)
             return
         }
 
@@ -65,22 +67,25 @@ class AudioEffectsManager(
             virtualizerSupported = virtOk,
             loudnessSupported = loudOk,
         )
-        applyStates(lastEqState, lastEffectsState, lastSettings)
+        applyStates(lastEqState, lastEffectsState, lastSettings, lastBassEngine)
     }
 
     fun applyStates(
         equalizer: EqualizerState,
         effects: SoundEffectsState,
         settings: AppSettings,
+        bassEngine: BassEngineState = lastBassEngine,
     ) {
         lastEqState = equalizer
         lastEffectsState = effects
         lastSettings = settings
+        lastBassEngine = bassEngine
 
         audioProcessor.updateSettings(
             equalizer = equalizer,
             effects = effects,
             settings = settings,
+            bassEngine = bassEngine,
         )
 
         val masterActive = equalizer.enabled

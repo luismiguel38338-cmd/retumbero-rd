@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">RETUMBERO RD</string>
+    <string name="app_name">RETUMBÓN RD</string>
     <string name="brand_name">LM Produce</string>
     <string name="subtitle_phone_music">Música de tu teléfono</string>
     <string name="source_phone_mp3">TELÉFONO — MP3</string>
@@ -7,7 +7,7 @@
     <string name="nav_home">Inicio</string>
     <string name="nav_equalizer">Ecualizador</string>
     <string name="nav_effects">Efectos</string>
-    <string name="nav_library">Biblioteca</string>
+    <string name="nav_library">Mi Música</string>
     <string name="now_playing_eyebrow">REPRODUCIENDO AHORA</string>
     <string name="favorite_label">Favorito</string>
     <string name="equalizer_title">Ecualizador</string>
@@ -29,6 +29,6 @@
     <string name="tab_playlists">Listas</string>
     <string name="tab_genres">Géneros</string>
     <string name="settings_title">Ajustes</string>
-    <string name="widget_large_desc">Retumbero RD — Widget completo (4×2) con Modo Retumbe</string>
-    <string name="widget_compact_desc">Retumbero RD — Widget compacto (4×1)</string>
+    <string name="widget_large_desc">Retumbón RD — Widget completo (4×2) con Modo Retumbe</string>
+    <string name="widget_compact_desc">Retumbón RD — Widget compacto (4×1)</string>
 </resources>

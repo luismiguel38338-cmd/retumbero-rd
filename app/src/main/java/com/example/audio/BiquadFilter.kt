@@ -186,6 +186,42 @@ class BiquadFilter(private val maxChannels: Int = 8) {
         if (!smoothTransitions) snapCoefficients()
     }
 
+    /** Filtro pasa-bajos RBJ para limpiar armónicos superiores del sintetizador sub-armónico. */
+    fun configureLowPass(sampleRate: Int, cutoffFreqHz: Double, q: Double = 0.707) {
+        if (sampleRate <= 0 || cutoffFreqHz <= 5.0 || cutoffFreqHz >= sampleRate * 0.48) {
+            targetB0 = 1.0
+            targetB1 = 0.0
+            targetB2 = 0.0
+            targetA1 = 0.0
+            targetA2 = 0.0
+            targetBypass = true
+            if (!smoothTransitions) snapCoefficients()
+            return
+        }
+
+        val safeQ = q.coerceIn(0.35, 4.0)
+        val omega = 2.0 * PI * cutoffFreqHz / sampleRate
+        val sinW = sin(omega)
+        val cosW = cos(omega)
+        val alpha = sinW / (2.0 * safeQ)
+
+        val rawB0 = (1.0 - cosW) * 0.5
+        val rawB1 = 1.0 - cosW
+        val rawB2 = (1.0 - cosW) * 0.5
+        val rawA0 = 1.0 + alpha
+        val rawA1 = -2.0 * cosW
+        val rawA2 = 1.0 - alpha
+
+        val invA0 = 1.0 / rawA0
+        targetB0 = rawB0 * invA0
+        targetB1 = rawB1 * invA0
+        targetB2 = rawB2 * invA0
+        targetA1 = rawA1 * invA0
+        targetA2 = rawA2 * invA0
+        targetBypass = false
+        if (!smoothTransitions) snapCoefficients()
+    }
+
     private fun snapCoefficients() {
         curB0 = targetB0
         curB1 = targetB1
