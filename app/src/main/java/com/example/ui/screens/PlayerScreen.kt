@@ -58,6 +58,13 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -587,12 +594,22 @@ fun PlayerScreen(
                         .clickable(onClick = onPlayPauseClick),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (playbackState.isPlaying) "Pausar" else "Reproducir",
-                        tint = Color.White,
-                        modifier = Modifier.size(36.dp),
-                    )
+                    // Transformación moderna: el icono se transforma (fundido + escala), no se corta.
+                    AnimatedContent(
+                        targetState = playbackState.isPlaying,
+                        transitionSpec = {
+                            (fadeIn(animationSpec = tween(150)) + scaleIn(initialScale = 0.75f)) togetherWith
+                                (fadeOut(animationSpec = tween(120)) + scaleOut(targetScale = 0.75f))
+                        },
+                        label = "playerPlayPauseIcon",
+                    ) { playing ->
+                        Icon(
+                            imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (playing) "Pausar" else "Reproducir",
+                            tint = Color.White,
+                            modifier = Modifier.size(36.dp),
+                        )
+                    }
                 }
 
                 IconButton(
