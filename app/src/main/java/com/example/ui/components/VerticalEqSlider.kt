@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -48,6 +50,14 @@ fun VerticalEqSlider(
     val colors = LocalRetumberoColors.current
     val currentGain by rememberUpdatedState(gainDb.coerceIn(EQ_MIN_DB, EQ_MAX_DB))
     val currentCallback by rememberUpdatedState(onGainChange)
+    // Ganancia DIBUJADA animada: al cambiar de preset o mover otra banda, el relleno y el
+    // pulgar se deslizan suaves al nuevo valor en vez de saltar. El texto, la semántica y
+    // los gestos siguen usando el valor real.
+    val displayGain by animateFloatAsState(
+        targetValue = gainDb.coerceIn(EQ_MIN_DB, EQ_MAX_DB),
+        animationSpec = tween(durationMillis = 120),
+        label = "eqBandDisplayGain",
+    )
     val thumbH = with(LocalDensity.current) { 8.dp.toPx() }
     val colWidth = if (compactWidth) 26.dp else 32.dp
 
@@ -96,7 +106,7 @@ fun VerticalEqSlider(
             val trackX = (w - trackWidth) / 2f
             val usableH = (h - thumbH).coerceAtLeast(1f)
 
-            val norm = ((currentGain - EQ_MIN_DB) / (EQ_MAX_DB - EQ_MIN_DB)).coerceIn(0f, 1f)
+            val norm = ((displayGain - EQ_MIN_DB) / (EQ_MAX_DB - EQ_MIN_DB)).coerceIn(0f, 1f)
             val thumbCenterY = thumbH / 2f + usableH * (1f - norm)
             val centerZeroY = h / 2f
 

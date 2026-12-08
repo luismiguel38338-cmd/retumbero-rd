@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.example.ui.theme.LocalRetumberoColors
+import com.example.ui.theme.PanelDeepBg
 
 @Composable
 fun AlbumArtImage(
@@ -43,7 +44,7 @@ fun AlbumArtImage(
                     colors = listOf(
                         Color(0xFF2B1814),
                         Color(0xFF17171D),
-                        Color(0xFF0E0E12),
+                        PanelDeepBg,
                     )
                 )
             )

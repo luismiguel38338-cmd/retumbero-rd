@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
@@ -47,6 +49,13 @@ fun RotaryKnob(
     val colors = LocalRetumberoColors.current
     val currentValue by rememberUpdatedState(value.coerceIn(0f, 1f))
     val currentCallback by rememberUpdatedState(onValueChange)
+    // Valor DIBUJADO animado: el arco y la aguja se mueven suaves hacia el valor real
+    // (inercia visual); la lógica de gestos sigue usando el valor real sin tocar.
+    val displayValue by animateFloatAsState(
+        targetValue = value.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 120),
+        label = "knobDisplayValue",
+    )
     var lastAngle by remember { mutableFloatStateOf(0f) }
 
     val sizePx = with(LocalDensity.current) { size.toPx() }
@@ -94,13 +103,13 @@ fun RotaryKnob(
             val arcSize = Size(this.size.width - arcInset * 2f, this.size.height - arcInset * 2f)
             val startAngle = 135f
             val totalSweep = 270f
-            val activeSweep = totalSweep * currentValue
+            val activeSweep = totalSweep * displayValue
 
             // Outer ambient red-orange glow
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        colors.accent.copy(alpha = 0.28f * (0.35f + 0.65f * currentValue)),
+                        colors.accent.copy(alpha = 0.28f * (0.35f + 0.65f * displayValue)),
                         Color.Transparent,
                     ),
                     center = center,
@@ -246,7 +255,7 @@ fun RotaryKnob(
                         center.y + tickR * sin(rad).toFloat(),
                     )
                     drawCircle(
-                        color = if (frac <= currentValue + 0.01f) colors.accentBright else Color(0xFF3C3C46),
+                        color = if (frac <= displayValue + 0.01f) colors.accentBright else Color(0xFF3C3C46),
                         radius = 1.9f,
                         center = pt,
                     )

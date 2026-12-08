@@ -1,7 +1,19 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,10 +44,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -82,13 +97,42 @@ fun RetumberoBottomBar(
         ) {
             BottomNavTab.entries.forEach { tab ->
                 val selected = tab == currentTab
-                val tint = if (selected) colors.accentBright else colors.textSecondary
+                // Transformación moderna: la pestaña reacciona al dedo (se hunde con resorte),
+                // el color y el tamaño del icono se animan al activarse, y el punto indicador
+                // entra/sale con fundido + escala en vez de aparecer de golpe.
+                val interaction = remember { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
+                val pressScale by animateFloatAsState(
+                    targetValue = if (pressed) 0.92f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                    label = "tabPressScale",
+                )
+                val tint by animateColorAsState(
+                    targetValue = if (selected) colors.accentBright else colors.textSecondary,
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    label = "tabTint",
+                )
+                val iconSize by animateDpAsState(
+                    targetValue = if (selected) 24.dp else 22.dp,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                    label = "tabIconSize",
+                )
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag(tab.testTag)
-                        .clickable {
+                        .graphicsLayer {
+                            scaleX = pressScale
+                            scaleY = pressScale
+                        }
+                        .clickable(interactionSource = interaction, indication = null) {
                             when (tab) {
                                 BottomNavTab.HOME -> onTabSelected(RetumberoRoute.Player)
                                 BottomNavTab.LIBRARY -> onTabSelected(RetumberoRoute.Library())
@@ -105,21 +149,27 @@ fun RetumberoBottomBar(
                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                         contentDescription = tab.label,
                         tint = tint,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(iconSize),
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
-                        if (selected) {
-                            Box(
-                                modifier = Modifier
-                                    .size(4.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.accentBright),
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
+                        AnimatedVisibility(
+                            visible = selected,
+                            enter = fadeIn() + scaleIn(),
+                            exit = fadeOut() + scaleOut(),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.accentBright),
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                            }
                         }
                         Text(
                             text = tab.label,
