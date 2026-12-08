@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,7 +40,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +54,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,6 +91,9 @@ fun EqualizerScreen(
     activeAutoEqReason: String?,
     onToggleEnabled: () -> Unit,
     onSelectPreset: (EqPreset) -> Unit,
+    onExportDspPreset: (Context, Uri, (Boolean) -> Unit) -> Unit,
+    onBuildDspPresetJson: ((String?) -> Unit) -> Unit,
+    onRestoreDspPreset: (Context, Uri, (Boolean) -> Unit) -> Unit,
     onProBandChange: (Int, Float) -> Unit,
     onPlayPauseClick: () -> Unit,
     onPreviousClick: () -> Unit,
@@ -95,6 +109,26 @@ fun EqualizerScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalRetumberoColors.current
+    val context = LocalContext.current
+    var dspPresetStatus by remember { mutableStateOf<String?>(null) }
+    val exportPresetLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            onExportDspPreset(context, uri) { ok ->
+                dspPresetStatus = if (ok) "Preset DSP exportado." else "No se pudo exportar el preset."
+            }
+        }
+    }
+    val importPresetLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            onRestoreDspPreset(context, uri) { ok ->
+                dspPresetStatus = if (ok) "Preset DSP importado y aplicado." else "Ese archivo no es un preset DSP válido."
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -213,6 +247,53 @@ fun EqualizerScreen(
                         )
                     }
                 }
+            }
+
+            // Mis ajustes DSP: exportar / compartir / importar el preset completo (EQ + efectos + motor de bajo)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = { exportPresetLauncher.launch("retumbon-preset-dsp.json") },
+                    modifier = Modifier.testTag("eq_export_preset_button"),
+                ) {
+                    Text("Exportar preset", color = colors.accentBright, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(
+                    onClick = {
+                        onBuildDspPresetJson { presetJson ->
+                            if (!presetJson.isNullOrBlank()) {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/json"
+                                    putExtra(Intent.EXTRA_SUBJECT, "Mi preset DSP — RETUMBÓN RD")
+                                    putExtra(Intent.EXTRA_TEXT, presetJson)
+                                }
+                                runCatching {
+                                    context.startActivity(Intent.createChooser(sendIntent, "Compartir preset DSP"))
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("eq_share_preset_button"),
+                ) {
+                    Text("Compartir", color = colors.accentBright, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(
+                    onClick = { importPresetLauncher.launch(arrayOf("application/json", "text/plain")) },
+                    modifier = Modifier.testTag("eq_import_preset_button"),
+                ) {
+                    Text("Importar preset", color = colors.accentBright, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (!dspPresetStatus.isNullOrBlank()) {
+                Text(
+                    text = dspPresetStatus!!,
+                    color = colors.accentBright,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
 
             if (!activeAutoEqReason.isNullOrBlank() && eqState.enabled) {
