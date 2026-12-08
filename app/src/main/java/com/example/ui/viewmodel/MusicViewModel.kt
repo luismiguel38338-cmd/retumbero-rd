@@ -90,12 +90,17 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
     val hiddenFolders: StateFlow<Set<String>> = prefs.hiddenFoldersFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
+    val hiddenDuplicateIds: StateFlow<Set<Long>> = prefs.hiddenDuplicateIdsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
     val allTracks: StateFlow<List<Track>> = combine(
         _rawTracks,
         metadataOverrides,
         hiddenFolders,
-    ) { raw, overrides, hidden ->
+        hiddenDuplicateIds,
+    ) { raw, overrides, hidden, hiddenDupIds ->
         mediaStore.applyOverridesAndFilter(raw, overrides, hidden)
+            .filter { it.id !in hiddenDupIds }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val folders: StateFlow<List<MusicFolder>> = combine(_rawTracks, hiddenFolders) { raw, hidden ->
@@ -317,8 +322,18 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
             allTracks.collect { list ->
                 if (list.isNotEmpty()) {
                     playback.refreshTracksMetadata(list)
-                    val lastId = prefs.lastTrackIdFlow.first()
-                    playback.setQueueIfEmpty(list, lastId)
+                    // «Sigue donde ibas»: restaura la última canción y su posición (en pausa)
+                    // solo si el ajuste está activado; si no, la cola arranca desde el principio.
+                    val launchSettings = prefs.settingsFlow.first()
+                    if (launchSettings.resumeOnLaunchEnabled) {
+                        val lastId = prefs.lastTrackIdFlow.first()
+                        val resumePos = lastId?.let { id ->
+                            prefs.resumeProgressFlow.first()[id]?.positionMs
+                        } ?: 0L
+                        playback.setQueueIfEmpty(list, lastId, resumePos)
+                    } else {
+                        playback.setQueueIfEmpty(list, null, 0L)
+                    }
                 }
             }
         }
@@ -730,6 +745,10 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
         val snapped = if (kotlin.math.abs(balance) < 0.05f) 0f else balance.coerceIn(-1f, 1f)
         updateEffects(_fxState.value.copy(balance = snapped))
     }
+    fun setMonoOutput(enabled: Boolean) {
+        updateEffects(_fxState.value.copy(monoOutput = enabled))
+        flashStereoMessage(if (enabled) "SALIDA MONO: ACTIVADA" else "SALIDA MONO: APAGADA")
+    }
     fun applySubwooferAndOutput(enabled: Boolean, levelPercent: Int) {
         updateEffects(_fxState.value.copy(subwooferMode = enabled, subwooferLevelPercent = levelPercent.coerceIn(0, 100)))
     }
@@ -946,6 +965,7 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
             safeVolumeLimitPercent = s.safeVolumeLimitPercent,
             speed = s.playbackSpeed,
             pitchSemitones = s.playbackPitchSemitones,
+            sleepFadeSec = s.sleepFadeSeconds,
         )
     }
 
