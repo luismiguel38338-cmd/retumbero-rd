@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -77,6 +79,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -88,8 +91,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.PlaybackUiState
 import com.example.model.RepeatModeState
+import com.example.model.SleepTimerOption
 import com.example.model.UserPlaylist
 import com.example.ui.components.AlbumArtImage
+import com.example.ui.components.formatSleepRemaining
 import com.example.ui.components.BottomNavTab
 import com.example.ui.components.RetumberoBottomBar
 import com.example.ui.components.RetumbonLogo
@@ -128,6 +133,9 @@ fun PlayerScreen(
     onCycleRepeat: () -> Unit,
     onToggleFavorite: () -> Unit,
     onAddToPlaylist: (String, Long) -> Unit,
+    onSpeedPitchChange: (Float, Int) -> Unit,
+    onStartSleepTimer: (Int, Boolean) -> Unit,
+    onCancelSleepTimer: () -> Unit,
     onNavigateBassEngine: () -> Unit,
     onNavigateEqualizer: () -> Unit,
     onNavigateEffects: () -> Unit,
@@ -149,10 +157,13 @@ fun PlayerScreen(
 ) {
     val colors = LocalRetumberoColors.current
     val track = playbackState.currentTrack
+    val context = LocalContext.current
 
     var menuExpanded by remember { mutableStateOf(false) }
     var showingLyricsPanel by remember { mutableStateOf(false) }
     var showAddPlaylistDialog by remember { mutableStateOf(false) }
+    var showSpeedDialog by remember { mutableStateOf(false) }
+    var showSleepDialog by remember { mutableStateOf(false) }
 
     val durationMs = playbackState.durationMs.coerceAtLeast(1L)
     var isDraggingSeek by remember { mutableStateOf(false) }
@@ -332,7 +343,24 @@ fun PlayerScreen(
                                 leadingIcon = { Icon(Icons.Rounded.Speed, null, tint = colors.accentBright) },
                                 onClick = {
                                     menuExpanded = false
-                                    onNavigateSpeedPitch()
+                                    showSpeedDialog = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (playbackState.sleepTimerRemainingSec > 0 || playbackState.sleepTimerEndOfTrack) {
+                                            "Temporizador activo"
+                                        } else {
+                                            "Temporizador"
+                                        },
+                                        color = Color.White,
+                                    )
+                                },
+                                leadingIcon = { Icon(Icons.Rounded.Timer, null, tint = colors.accentBright) },
+                                onClick = {
+                                    menuExpanded = false
+                                    showSleepDialog = true
                                 },
                             )
                             DropdownMenuItem(
@@ -344,11 +372,25 @@ fun PlayerScreen(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("Compartir", color = Color.White) },
+                                text = { Text("Compartir canción", color = Color.White) },
                                 leadingIcon = { Icon(Icons.Rounded.Share, null, tint = colors.accentBright) },
                                 onClick = {
                                     menuExpanded = false
-                                    onNavigateShareTrack(track?.id)
+                                    val current = track
+                                    if (current != null) {
+                                        // Compartir directo con el selector del sistema (mismo patrón que la ficha de compartir)
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "audio/*"
+                                            putExtra(Intent.EXTRA_STREAM, current.contentUri)
+                                            putExtra(Intent.EXTRA_SUBJECT, "${current.title} — ${current.artist}")
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        runCatching {
+                                            context.startActivity(Intent.createChooser(shareIntent, "Compartir canción"))
+                                        }
+                                    } else {
+                                        onNavigateShareTrack(null)
+                                    }
                                 },
                             )
                             DropdownMenuItem(
@@ -675,6 +717,147 @@ fun PlayerScreen(
         RetumberoBottomBar(
             currentTab = BottomNavTab.HOME,
             onTabSelected = onNavigateTab,
+        )
+    }
+
+    if (showSpeedDialog) {
+        var speedDraft by remember { mutableFloatStateOf(playbackState.playbackSpeed) }
+        var pitchDraft by remember { mutableStateOf(playbackState.pitchSemitones) }
+        AlertDialog(
+            onDismissRequest = { showSpeedDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Velocidad y tono", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text(
+                        text = "Velocidad: ${"%.2f".format(speedDraft)}x",
+                        color = colors.accentBright,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Slider(
+                        value = speedDraft,
+                        onValueChange = { v ->
+                            speedDraft = v
+                            onSpeedPitchChange(v, pitchDraft)
+                        },
+                        valueRange = 0.5f..2.0f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = colors.accentBright,
+                            activeTrackColor = colors.accent,
+                            inactiveTrackColor = Color(0xFF28282E),
+                        ),
+                        modifier = Modifier.testTag("player_speed_slider"),
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Tono: ${if (pitchDraft > 0) "+" else ""}$pitchDraft semitonos",
+                        color = colors.accentBright,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Slider(
+                        value = pitchDraft.toFloat(),
+                        onValueChange = { v ->
+                            pitchDraft = v.toInt()
+                            onSpeedPitchChange(speedDraft, pitchDraft)
+                        },
+                        valueRange = -6f..6f,
+                        steps = 11,
+                        colors = SliderDefaults.colors(
+                            thumbColor = colors.accentBright,
+                            activeTrackColor = colors.accent,
+                            inactiveTrackColor = Color(0xFF28282E),
+                        ),
+                        modifier = Modifier.testTag("player_pitch_slider"),
+                    )
+                    TextButton(
+                        onClick = {
+                            speedDraft = 1.0f
+                            pitchDraft = 0
+                            onSpeedPitchChange(1.0f, 0)
+                        },
+                    ) {
+                        Text("Restablecer (1.00x · 0 semitonos)", color = colors.accentBright)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSpeedDialog = false }) {
+                    Text("Listo", color = colors.accentBright, fontWeight = FontWeight.Bold)
+                }
+            },
+        )
+    }
+
+    if (showSleepDialog) {
+        val timerActive = playbackState.sleepTimerRemainingSec > 0 || playbackState.sleepTimerEndOfTrack
+        AlertDialog(
+            onDismissRequest = { showSleepDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Temporizador", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    if (timerActive) {
+                        Text(
+                            text = if (playbackState.sleepTimerEndOfTrack) {
+                                "Activo: pausa al terminar la canción"
+                            } else {
+                                "Activo: quedan ${formatSleepRemaining(playbackState.sleepTimerRemainingSec)}"
+                            },
+                            color = colors.accentBright,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+                    SleepTimerOption.entries.filter { it.minutes > 0 }.forEach { option ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onStartSleepTimer(option.minutes, false)
+                                    showSleepDialog = false
+                                }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Timer, null, tint = colors.accentBright)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(option.label, color = Color.White, fontSize = 15.sp)
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onStartSleepTimer(0, true)
+                                showSleepDialog = false
+                            }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Timer, null, tint = colors.accentBright)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("Al terminar la canción", color = Color.White, fontSize = 15.sp)
+                    }
+                    if (timerActive) {
+                        TextButton(
+                            onClick = {
+                                onCancelSleepTimer()
+                                showSleepDialog = false
+                            },
+                        ) {
+                            Text("Apagar temporizador", color = colors.accentBright)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSleepDialog = false }) {
+                    Text("Cerrar", color = colors.accentBright)
+                }
+            },
         )
     }
 
