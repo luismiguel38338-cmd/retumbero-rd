@@ -110,6 +110,60 @@ enum class EqPreset(
             3.5f, 4f, 4.5f, 5f, 5f, 5f, 4.5f, 4f, 3.5f, 2.5f, 1.5f,
         ),
     ),
+    REGGAETON(
+        label = "Reguetón",
+        gainsDb = listOf(7f, 6.5f, 4f, 1.5f, 0f, 1.5f, 3f, 4.5f, 5f, 3.5f),
+        proGains31Db = listOf(
+            6f, 7f, 7.5f, 7f, 6.5f, 5.5f, 4.5f, 3.5f, 2.5f, 1.5f,
+            1f, 0.5f, 0f, 0f, 0.5f, 1f, 1.5f, 2f, 2.5f, 3f,
+            3.5f, 4f, 4.5f, 5f, 5f, 5f, 4.5f, 4f, 3.5f, 2.5f, 1.5f,
+        ),
+    ),
+    MERENGUE(
+        label = "Merengue",
+        gainsDb = listOf(3f, 3.5f, 2.5f, 1.5f, 2f, 3f, 4.5f, 5.5f, 5f, 3.5f),
+        proGains31Db = listOf(
+            2f, 2.5f, 3f, 3.5f, 3.5f, 3f, 2.5f, 2f, 2f, 1.5f,
+            1.5f, 1.5f, 2f, 2f, 2.5f, 3f, 3.5f, 4f, 4.5f, 5f,
+            5.5f, 5.5f, 5.5f, 5f, 4.5f, 4.5f, 4f, 3.5f, 3f, 2.5f, 2f,
+        ),
+    ),
+    SALSA(
+        label = "Salsa",
+        gainsDb = listOf(3.5f, 3f, 2f, 1.5f, 2.5f, 3f, 4f, 4.5f, 4f, 2.5f),
+        proGains31Db = listOf(
+            2.5f, 3f, 3.5f, 3.5f, 3f, 2.5f, 2f, 2f, 1.5f, 1.5f,
+            1.5f, 2f, 2.5f, 2.5f, 3f, 3f, 3.5f, 3.5f, 4f, 4f,
+            4.5f, 4.5f, 4.5f, 4f, 4f, 3.5f, 3.5f, 3f, 2.5f, 2f, 1.5f,
+        ),
+    ),
+    URBANO(
+        label = "Urbano",
+        gainsDb = listOf(7.5f, 6.5f, 4f, 0.5f, -1.5f, 0.5f, 2.5f, 4f, 5.5f, 4f),
+        proGains31Db = listOf(
+            6.5f, 7.5f, 8f, 7.5f, 6.5f, 5.5f, 4f, 3f, 1.5f, 0.5f,
+            0f, -0.5f, -1f, -1.5f, -1f, -0.5f, 0f, 1f, 1.5f, 2.5f,
+            3f, 3.5f, 4f, 4.5f, 5f, 5.5f, 5.5f, 5f, 4.5f, 3.5f, 2.5f,
+        ),
+    ),
+    NOCHE(
+        label = "Noche",
+        gainsDb = listOf(4.5f, 4f, 2.5f, 1f, 0f, -0.5f, 0.5f, 1.5f, 3f, 3.5f),
+        proGains31Db = listOf(
+            4f, 4.5f, 5f, 4.5f, 4f, 3.5f, 3f, 2.5f, 2f, 1.5f,
+            1f, 0.5f, 0f, 0f, -0.5f, -0.5f, 0f, 0.5f, 1f, 1.5f,
+            2f, 2.5f, 3f, 3.5f, 3.5f, 3.5f, 3.5f, 3f, 3f, 2.5f, 2f,
+        ),
+    ),
+    CARRO_FULL(
+        label = "Carro Full",
+        gainsDb = listOf(8f, 7.5f, 5.5f, 2.5f, 0.5f, 1.5f, 3.5f, 5f, 6f, 4.5f),
+        proGains31Db = listOf(
+            7f, 8f, 8f, 8f, 7.5f, 6.5f, 5.5f, 4.5f, 3.5f, 2.5f,
+            1.5f, 1f, 0.5f, 0.5f, 1f, 1.5f, 2f, 2.5f, 3f, 3.5f,
+            4f, 4.5f, 5f, 5.5f, 6f, 6f, 5.5f, 5f, 4.5f, 3.5f, 2.5f,
+        ),
+    ),
     CUSTOM(
         label = "Personalizado",
         gainsDb = listOf(4f, 3f, 1.5f, 0f, -0.5f, -1f, 1f, 2.5f, 2f, 1.5f),
@@ -165,6 +219,7 @@ data class SoundEffectsState(
     val volumeAmpPercent: Int = 60,
     val nightCompressorEnabled: Boolean = false,
     val balance: Float = 0f, // -1f (Izquierda) .. 0f (Centro) .. 1f (Derecha)
+    val monoOutput: Boolean = false, // true = mezcla L+R idéntica en ambos canales (salida mono real)
     val subwooferMode: Boolean = false,
     val subwooferLevelPercent: Int = 80,
     val vocalRemoverEnabled: Boolean = false,
@@ -219,6 +274,8 @@ data class AppSettings(
     val sleepTimerMinutes: Int = 0,
     val sleepEndOfTrack: Boolean = false,
     val sleepFadeOutVolume: Boolean = true,
+    val sleepFadeSeconds: Int = 60, // Duración del fundido final del temporizador (10 / 30 / 60 s)
+    val resumeOnLaunchEnabled: Boolean = true, // «Sigue donde ibas»: restaurar cola y posición al abrir
     val keepScreenOn: Boolean = false,
     val showLyrics: Boolean = true,
     val highAudioQuality: Boolean = true,
