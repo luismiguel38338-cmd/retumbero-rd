@@ -151,6 +151,14 @@ fun MusicViewModel.cancelSleepTimerNow() {
     container.playbackController.cancelSleepTimer()
 }
 
+fun MusicViewModel.setSleepFadeSeconds(seconds: Int) {
+    updateSettings(appSettings.value.copy(sleepFadeSeconds = seconds.coerceIn(5, 120)))
+}
+
+fun MusicViewModel.setResumeOnLaunchEnabled(enabled: Boolean) {
+    updateSettings(appSettings.value.copy(resumeOnLaunchEnabled = enabled))
+}
+
 // --- Control sin tocar, Desconexión, Volumen que se recuerda, Bolsillo y Audífonos ---
 
 val MusicViewModel.hasProximitySensor: Boolean
