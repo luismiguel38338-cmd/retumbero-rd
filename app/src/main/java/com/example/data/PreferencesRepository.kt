@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppSettings
 import com.example.model.BassEngineState
+import com.example.model.DspPresetBundle
 import com.example.model.EQ_MAX_DB
 import com.example.model.EQ_MIN_DB
 import com.example.model.EQ_PRO_FREQUENCIES_HZ
@@ -73,6 +74,7 @@ class PreferencesRepository(private val context: Context) {
         val FX_AMP_PCT = intPreferencesKey("fx_amp_pct")
         val FX_NIGHT_COMP = booleanPreferencesKey("fx_night_comp")
         val FX_BALANCE = floatPreferencesKey("fx_balance")
+        val FX_MONO_OUTPUT = booleanPreferencesKey("fx_mono_output")
         val FX_SUBWOOFER_MODE = booleanPreferencesKey("fx_subwoofer_mode")
         val FX_SUBWOOFER_PCT = intPreferencesKey("fx_subwoofer_pct")
         val FX_VOCAL_REMOVER_ENABLED = booleanPreferencesKey("fx_vocal_remover_enabled")
@@ -87,6 +89,8 @@ class PreferencesRepository(private val context: Context) {
         val SET_SLEEP_TIMER = intPreferencesKey("set_sleep_timer")
         val SET_SLEEP_END_TRACK = booleanPreferencesKey("set_sleep_end_track")
         val SET_SLEEP_FADE_OUT = booleanPreferencesKey("set_sleep_fade_out")
+        val SET_SLEEP_FADE_SECONDS = intPreferencesKey("set_sleep_fade_seconds")
+        val SET_RESUME_ON_LAUNCH = booleanPreferencesKey("set_resume_on_launch")
         val SET_KEEP_SCREEN_ON = booleanPreferencesKey("set_keep_screen_on")
         val SET_SHOW_LYRICS = booleanPreferencesKey("set_show_lyrics")
         val SET_HIGH_QUALITY = booleanPreferencesKey("set_high_quality")
@@ -116,6 +120,7 @@ class PreferencesRepository(private val context: Context) {
         val SET_AUTO_COVER_ART = booleanPreferencesKey("set_auto_cover_art")
 
         val FAVORITE_IDS = stringPreferencesKey("favorite_ids")
+        val HIDDEN_DUPLICATE_IDS = stringPreferencesKey("hidden_duplicate_ids")
         val PLAYLISTS_JSON = stringPreferencesKey("playlists_json")
         val LAST_TRACK_ID = stringPreferencesKey("last_track_id")
         val METADATA_OVERRIDES_JSON = stringPreferencesKey("metadata_overrides_json")
@@ -234,6 +239,7 @@ class PreferencesRepository(private val context: Context) {
             volumeAmpPercent = prefs[Keys.FX_AMP_PCT] ?: 60,
             nightCompressorEnabled = prefs[Keys.FX_NIGHT_COMP] ?: false,
             balance = prefs[Keys.FX_BALANCE] ?: 0f,
+            monoOutput = prefs[Keys.FX_MONO_OUTPUT] ?: false,
             subwooferMode = prefs[Keys.FX_SUBWOOFER_MODE] ?: false,
             subwooferLevelPercent = prefs[Keys.FX_SUBWOOFER_PCT] ?: 80,
             vocalRemoverEnabled = prefs[Keys.FX_VOCAL_REMOVER_ENABLED] ?: false,
@@ -275,6 +281,8 @@ class PreferencesRepository(private val context: Context) {
             sleepTimerMinutes = prefs[Keys.SET_SLEEP_TIMER] ?: 0,
             sleepEndOfTrack = prefs[Keys.SET_SLEEP_END_TRACK] ?: false,
             sleepFadeOutVolume = prefs[Keys.SET_SLEEP_FADE_OUT] ?: true,
+            sleepFadeSeconds = (prefs[Keys.SET_SLEEP_FADE_SECONDS] ?: 60).coerceIn(5, 120),
+            resumeOnLaunchEnabled = prefs[Keys.SET_RESUME_ON_LAUNCH] ?: true,
             keepScreenOn = prefs[Keys.SET_KEEP_SCREEN_ON] ?: false,
             showLyrics = prefs[Keys.SET_SHOW_LYRICS] ?: true,
             highAudioQuality = prefs[Keys.SET_HIGH_QUALITY] ?: true,
@@ -305,6 +313,15 @@ class PreferencesRepository(private val context: Context) {
 
     val favoriteIdsFlow: Flow<Set<Long>> = context.retumberoDataStore.data.map { prefs ->
         prefs[Keys.FAVORITE_IDS]
+            ?.split(",")
+            ?.mapNotNull { it.toLongOrNull() }
+            ?.toSet()
+            ?: emptySet()
+    }
+
+    // Copias duplicadas ocultas desde Biblioteca (los archivos NUNCA se borran del teléfono)
+    val hiddenDuplicateIdsFlow: Flow<Set<Long>> = context.retumberoDataStore.data.map { prefs ->
+        prefs[Keys.HIDDEN_DUPLICATE_IDS]
             ?.split(",")
             ?.mapNotNull { it.toLongOrNull() }
             ?.toSet()
@@ -405,11 +422,11 @@ class PreferencesRepository(private val context: Context) {
 
     private fun defaultGenrePresetMap(): Map<String, String?> = mapOf(
         "Bachata" to EqPreset.BACHATA.name,
-        "Merengue" to EqPreset.MUSICOLOGO.name,
-        "Salsa" to EqPreset.BACHATA.name,
+        "Merengue" to EqPreset.MERENGUE.name,
+        "Salsa" to EqPreset.SALSA.name,
         "Dembow" to EqPreset.DEMBOW.name,
-        "Urbano" to EqPreset.MUSICOLOGO.name,
-        "Reggaetón" to EqPreset.DEMBOW.name,
+        "Urbano" to EqPreset.URBANO.name,
+        "Reggaetón" to EqPreset.REGGAETON.name,
         "Balada" to EqPreset.FLAT.name,
         "Electrónica" to EqPreset.HEAVY_BASS.name,
     )
@@ -472,6 +489,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.FX_AMP_PCT] = state.volumeAmpPercent
             prefs[Keys.FX_NIGHT_COMP] = state.nightCompressorEnabled
             prefs[Keys.FX_BALANCE] = state.balance
+            prefs[Keys.FX_MONO_OUTPUT] = state.monoOutput
             prefs[Keys.FX_SUBWOOFER_MODE] = state.subwooferMode
             prefs[Keys.FX_SUBWOOFER_PCT] = state.subwooferLevelPercent
             prefs[Keys.FX_VOCAL_REMOVER_ENABLED] = state.vocalRemoverEnabled
@@ -494,6 +512,8 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.SET_SLEEP_TIMER] = settings.sleepTimerMinutes
             prefs[Keys.SET_SLEEP_END_TRACK] = settings.sleepEndOfTrack
             prefs[Keys.SET_SLEEP_FADE_OUT] = settings.sleepFadeOutVolume
+            prefs[Keys.SET_SLEEP_FADE_SECONDS] = settings.sleepFadeSeconds.coerceIn(5, 120)
+            prefs[Keys.SET_RESUME_ON_LAUNCH] = settings.resumeOnLaunchEnabled
             prefs[Keys.SET_KEEP_SCREEN_ON] = settings.keepScreenOn
             prefs[Keys.SET_SHOW_LYRICS] = settings.showLyrics
             prefs[Keys.SET_HIGH_QUALITY] = settings.highAudioQuality
@@ -624,6 +644,12 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun saveHiddenDuplicateIds(ids: Set<Long>) {
+        context.retumberoDataStore.edit { prefs ->
+            prefs[Keys.HIDDEN_DUPLICATE_IDS] = ids.joinToString(",")
+        }
+    }
+
     suspend fun toggleFavorite(trackId: Long) {
         context.retumberoDataStore.edit { prefs ->
             val current = prefs[Keys.FAVORITE_IDS]
@@ -735,6 +761,27 @@ class PreferencesRepository(private val context: Context) {
             map[trackId] = gainLinear
             prefs[Keys.REPLAY_GAIN_JSON] = json.encodeToString(map)
         }
+    }
+
+    /** Preset DSP portable: solo EQ + efectos + motor de bajo (para compartir entre teléfonos). */
+    suspend fun createDspPresetJson(name: String = "Mi preset DSP"): String {
+        val bundle = DspPresetBundle(
+            createdAtMs = System.currentTimeMillis(),
+            name = name,
+            equalizer = equalizerStateFlow.first(),
+            effects = soundEffectsFlow.first(),
+            bassEngine = bassEngineStateFlow.first(),
+        )
+        return json.encodeToString(bundle)
+    }
+
+    suspend fun restoreDspPresetJson(rawJson: String): Boolean {
+        val bundle = runCatching { json.decodeFromString<DspPresetBundle>(rawJson) }.getOrNull()
+            ?: return false
+        saveEqualizer(bundle.equalizer)
+        saveSoundEffects(bundle.effects)
+        saveBassEngine(bundle.bassEngine)
+        return true
     }
 
     suspend fun createBackupJson(): String {
