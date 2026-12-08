@@ -70,6 +70,7 @@ class PlaybackController(
 
     private var speedVal: Float = 1.0f
     private var pitchSemi: Int = 0
+    private var sleepFadeSeconds: Int = 60
     private var preSleepFadeVolume: Float? = null
 
     var onTrackStartedCallback: ((Track) -> Unit)? = null
@@ -187,11 +188,13 @@ class PlaybackController(
         safeVolumeLimitPercent: Int,
         speed: Float,
         pitchSemitones: Int,
+        sleepFadeSec: Int = 60,
     ) {
         crossfadeSeconds = crossfadeSec.coerceIn(0, 12)
         gaplessEnabled = gapless
         safeVolumeLimitPct = safeVolumeLimitPercent.coerceIn(50, 100)
         gaplessPlaybackFlow.value = gapless
+        sleepFadeSeconds = sleepFadeSec.coerceIn(5, 120)
         speedVal = speed.coerceIn(0.5f, 2.0f)
         pitchSemi = pitchSemitones.coerceIn(-6, 6)
         _state.update { it.copy(playbackSpeed = speedVal, pitchSemitones = pitchSemi) }
@@ -212,7 +215,7 @@ class PlaybackController(
         }
     }
 
-    fun setQueueIfEmpty(tracks: List<Track>, preferredTrackId: Long?) {
+    fun setQueueIfEmpty(tracks: List<Track>, preferredTrackId: Long?, startPositionMs: Long = 0L) {
         if (tracks.isEmpty()) return
         val controller = mediaController
         if (controller != null && controller.mediaItemCount > 0) {
@@ -226,7 +229,7 @@ class PlaybackController(
 
         if (controller != null) {
             val items = tracks.map { it.toMediaItem(null) }
-            controller.setMediaItems(items, startIndex, 0L)
+            controller.setMediaItems(items, startIndex, startPositionMs.coerceAtLeast(0L))
             controller.prepare()
             _state.update {
                 it.copy(
@@ -234,6 +237,7 @@ class PlaybackController(
                     queue = tracks,
                     currentIndex = startIndex,
                     durationMs = tracks[startIndex].durationMs,
+                    positionMs = startPositionMs.coerceAtLeast(0L),
                 )
             }
             refreshArtworkForNotification()
@@ -486,8 +490,9 @@ class PlaybackController(
                 delay(1000L)
                 remaining--
                 _state.update { it.copy(sleepTimerRemainingSec = remaining) }
-                if (fadeOutVolume && remaining in 1..60) {
-                    val fadeWindow = minOf(60, totalSeconds).toFloat().coerceAtLeast(1f)
+                if (fadeOutVolume && remaining in 1..sleepFadeSeconds) {
+                    // Fundido final con la duración elegida por el usuario (10 / 30 / 60 s)
+                    val fadeWindow = minOf(sleepFadeSeconds, totalSeconds).toFloat().coerceAtLeast(1f)
                     audioProcessor.setFadeGain((remaining / fadeWindow).coerceIn(0.05f, 1f))
                 } else if (!fadeOutVolume && remaining in 1..3) {
                     audioProcessor.setFadeGain(remaining / 3f)
@@ -555,7 +560,7 @@ class PlaybackController(
                         }
                     } else {
                         val timerFadeSec = _state.value.sleepTimerRemainingSec
-                        if (timerFadeSec !in 1..60) {
+                        if (timerFadeSec !in 1..sleepFadeSeconds) {
                             val cfMs = crossfadeSeconds * 1000L
                             if (cfMs > 0L && dur > cfMs * 2L && controller.isPlaying) {
                                 val fadeGain = when {
