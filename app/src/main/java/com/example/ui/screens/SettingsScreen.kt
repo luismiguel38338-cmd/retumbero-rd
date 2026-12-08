@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +30,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -39,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,17 +61,20 @@ import com.example.ui.theme.SpaceGroteskFamily
 
 /**
  * Pantalla 7 (PDF pág. 9): AJUSTES.
- * Únicamente las 9 filas exactas con interruptores rojos (SIN temas, SIN selectores de color,
+ * Tarjeta principal con interruptores rojos (SIN temas, SIN selectores de color,
  * SIN icono ni texto de versión al pie de pantalla):
  * 1. Motor de bajo activado
  * 2. Protección de bocinas
  * 3. Límite de volumen seguro 90%
  * 4. Cambios suaves
- * 5. Fundido cruzado
+ * 5. Fundido cruzado (deslizador 0–12 s)
  * 6. Reproducción sin pausas
  * 7. Temporizador
  * 8. Mantener pantalla encendida
  * 9. Restablecer ajustes
+ * Segunda tarjeta «REPRODUCCIÓN Y COPIA» (v1.2.0): pausa al desconectar audífonos/Bluetooth,
+ * «Sigue donde ibas», duración del fundido del temporizador y copia de seguridad JSON
+ * (exportar/importar todos los ajustes y presets DSP).
  */
 @Composable
 fun SettingsScreen(
@@ -79,6 +89,12 @@ fun SettingsScreen(
     onToggleGapless: (Boolean) -> Unit,
     onSelectSleepTimer: (Int) -> Unit,
     onOpenSleepTimer: () -> Unit,
+    onSelectSleepFadeSeconds: (Int) -> Unit,
+    onTogglePauseWired: (Boolean) -> Unit,
+    onTogglePauseBluetooth: (Boolean) -> Unit,
+    onToggleResumeOnLaunch: (Boolean) -> Unit,
+    onExportBackup: (Context, Uri, (Boolean) -> Unit) -> Unit,
+    onRestoreBackup: (Context, Uri, (Boolean) -> Unit) -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
     onResetAllSettings: () -> Unit,
     onWithdrawConsent: () -> Unit,
@@ -88,8 +104,30 @@ fun SettingsScreen(
 ) {
     val colors = LocalRetumberoColors.current
     var showCrossfadeDialog by remember { mutableStateOf(false) }
+    var showSleepFadeDialog by remember { mutableStateOf(false) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
     var showTermsDialog by remember { mutableStateOf(false) }
+    var backupStatus by remember { mutableStateOf<String?>(null) }
+
+    val context = LocalContext.current
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            onExportBackup(context, uri) { ok ->
+                backupStatus = if (ok) "Copia guardada correctamente." else "No se pudo guardar la copia."
+            }
+        }
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            onRestoreBackup(context, uri) { ok ->
+                backupStatus = if (ok) "Copia restaurada: ajustes y presets aplicados." else "Ese archivo no es una copia válida."
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -240,6 +278,89 @@ fun SettingsScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Text(
+                text = "REPRODUCCIÓN Y COPIA",
+                color = colors.textSecondary,
+                fontFamily = SpaceGroteskFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.5.sp,
+                letterSpacing = 1.sp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(Color(0xFF121216))
+                    .border(1.dp, Color(0xFF24242C), cardShape),
+            ) {
+                SettingsRedSwitchRow(
+                    title = "Pausar al desconectar audífonos",
+                    subtitle = null,
+                    checked = settings.pauseOnWiredUnplug,
+                    onCheckedChange = onTogglePauseWired,
+                    testTag = "settings_pause_wired_switch",
+                )
+                SettingsRowDivider()
+
+                SettingsRedSwitchRow(
+                    title = "Pausar al desconectar Bluetooth",
+                    subtitle = null,
+                    checked = settings.pauseOnBluetoothDisconnect,
+                    onCheckedChange = onTogglePauseBluetooth,
+                    testTag = "settings_pause_bt_switch",
+                )
+                SettingsRowDivider()
+
+                SettingsRedSwitchRow(
+                    title = "Sigue donde ibas",
+                    subtitle = "Restaura tu última canción y posición al abrir",
+                    checked = settings.resumeOnLaunchEnabled,
+                    onCheckedChange = onToggleResumeOnLaunch,
+                    testTag = "settings_resume_launch_switch",
+                )
+                SettingsRowDivider()
+
+                SettingsActionRow(
+                    title = "Fundido del temporizador",
+                    subtitle = "El volumen baja poco a poco durante los últimos ${settings.sleepFadeSeconds} s",
+                    testTag = "settings_sleep_fade_button",
+                    onClick = { showSleepFadeDialog = true },
+                )
+                SettingsRowDivider()
+
+                SettingsActionRow(
+                    title = "Exportar copia de seguridad",
+                    subtitle = "Todos tus ajustes y presets DSP en un archivo JSON",
+                    testTag = "settings_export_backup_button",
+                    onClick = { exportBackupLauncher.launch("retumbon-rd-respaldo.json") },
+                )
+                SettingsRowDivider()
+
+                SettingsActionRow(
+                    title = "Importar copia de seguridad",
+                    subtitle = "Restaura ajustes y presets desde un archivo JSON",
+                    testTag = "settings_import_backup_button",
+                    onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/plain")) },
+                )
+            }
+
+            if (!backupStatus.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = backupStatus!!,
+                    color = colors.accentBright,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
             Spacer(modifier = Modifier.height(14.dp))
 
             // Opciones legales y de bienvenida inicial solicitadas en el flujo de Ajustes
@@ -307,21 +428,71 @@ fun SettingsScreen(
     }
 
     if (showCrossfadeDialog) {
-        val choices = listOf(0, 2, 4, 6, 8, 10, 12)
+        var crossfadeDraft by remember { mutableStateOf(settings.crossfadeSeconds.toFloat()) }
         AlertDialog(
             onDismissRequest = { showCrossfadeDialog = false },
             containerColor = colors.surfaceElevated,
             title = { Text("Fundido cruzado", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
-                    choices.forEach { sec ->
-                        val selected = settings.crossfadeSeconds == sec
+                    Text(
+                        text = if (crossfadeDraft <= 0f) "Desactivado" else "${crossfadeDraft.toInt()} segundos",
+                        color = colors.accentBright,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Slider(
+                        value = crossfadeDraft,
+                        onValueChange = { crossfadeDraft = it },
+                        valueRange = 0f..12f,
+                        steps = 11,
+                        colors = SliderDefaults.colors(
+                            thumbColor = colors.accentBright,
+                            activeTrackColor = colors.accent,
+                            inactiveTrackColor = Color(0xFF28282E),
+                        ),
+                        modifier = Modifier.testTag("settings_crossfade_slider"),
+                    )
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Text("0 s (sin fundido)", color = colors.textSecondary, fontSize = 11.5.sp, modifier = Modifier.weight(1f))
+                        Text("12 s", color = colors.textSecondary, fontSize = 11.5.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSelectCrossfade(crossfadeDraft.toInt())
+                        showCrossfadeDialog = false
+                    },
+                ) {
+                    Text("Aplicar", color = colors.accentBright, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCrossfadeDialog = false }) {
+                    Text("Cancelar", color = colors.textSecondary)
+                }
+            },
+        )
+    }
+
+    if (showSleepFadeDialog) {
+        val fadeChoices = listOf(10, 30, 60)
+        AlertDialog(
+            onDismissRequest = { showSleepFadeDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Fundido del temporizador", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    fadeChoices.forEach { sec ->
+                        val selected = settings.sleepFadeSeconds == sec
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    onSelectCrossfade(sec)
-                                    showCrossfadeDialog = false
+                                    onSelectSleepFadeSeconds(sec)
+                                    showSleepFadeDialog = false
                                 }
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -329,8 +500,8 @@ fun SettingsScreen(
                             RadioButton(
                                 selected = selected,
                                 onClick = {
-                                    onSelectCrossfade(sec)
-                                    showCrossfadeDialog = false
+                                    onSelectSleepFadeSeconds(sec)
+                                    showSleepFadeDialog = false
                                 },
                                 colors = RadioButtonDefaults.colors(
                                     selectedColor = colors.accentBright,
@@ -339,7 +510,7 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (sec == 0) "Desactivado" else "$sec segundos",
+                                text = "Últimos $sec segundos",
                                 color = colors.textPrimary,
                                 fontSize = 15.sp,
                             )
@@ -348,7 +519,7 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showCrossfadeDialog = false }) {
+                TextButton(onClick = { showSleepFadeDialog = false }) {
                     Text("Cerrar", color = colors.accentBright)
                 }
             },
@@ -484,6 +655,47 @@ private fun SettingsRedSwitchRow(
                 uncheckedTrackColor = Color(0xFF26262F),
             ),
             modifier = Modifier.testTag(testTag),
+        )
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    title: String,
+    subtitle: String?,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    val colors = LocalRetumberoColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
+            .testTag(testTag)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = colors.textSecondary,
         )
     }
 }
