@@ -46,6 +46,35 @@ gradle testDebugUnitTest
 
 En GitHub Actions el proyecto compila mediante `./gradlew assembleDebug` y `./gradlew testDebugUnitTest` (`.github/workflows/build.yml`).
 
+## Mejoras de la versión 1.2.0
+
+_Actualización del 2026-12-08 (sin pantallas nuevas: todo vive dentro de Biblioteca, Reproductor, Efectos Espaciales, Ecualizador y Ajustes; sin radio ni streaming; valores DSP aprobados intactos)._
+
+### Ajustes (muchos más, todos funcionales)
+- Fundido cruzado con deslizador real de 0 a 12 segundos (0 = desactivado), aplicado por el motor de reproducción.
+- Fundido del temporizador configurable: el volumen baja durante los últimos 10, 30 o 60 segundos (a elegir).
+- «Pausar al desconectar audífonos» y «Pausar al desconectar Bluetooth»: interruptores en Ajustes sobre el monitor real de rutas de audio (incluye el aviso de desconexión del sistema).
+- Copia de seguridad completa en JSON: exporta e importa TODOS los ajustes y presets DSP desde Ajustes (selector de archivos del sistema).
+
+### Reproductor (más controles sin salir de la pantalla)
+- Velocidad (0.5x–2.0x) y tono (±6 semitonos) en un diálogo dentro del propio reproductor, con botón de restablecer; se aplican al instante con los parámetros de reproducción de Media3.
+- «Compartir canción» directo: comparte el archivo de audio con el selector del sistema.
+- Temporizador rápido desde el menú del reproductor: minutos, «al terminar la canción» o apagarlo, con el tiempo restante visible.
+
+### Biblioteca (más organización)
+- Ordenar sin salir de Biblioteca: nombre, artista, álbum, fecha (más nuevas primero), duración y tamaño; la elección se guarda y se aplica al instante.
+- Filtro «Añadidas recientemente»: solo las canciones descubiertas en los últimos 7 días.
+- «Limpiar duplicados»: detecta copias por mismo título, artista y duración parecida y permite ocultarlas de la biblioteca (conserva visible la copia de mayor tamaño). NUNCA borra archivos del teléfono, y las copias ocultas se pueden restaurar.
+
+### DSP / EQ (más contenido)
+- 6 presets nuevos en la misma escala ±8 dB: Reguetón, Merengue, Salsa, Urbano, Noche y Carro Full; el EQ automático por género ahora usa los presets propios de Merengue, Salsa, Urbano y Reguetón.
+- Mis ajustes DSP portables: exportar, compartir e importar tu preset completo (EQ de 31 bandas + efectos + motor de bajo) en JSON desde la pantalla del ecualizador.
+- Salida estéreo real en Efectos Espaciales: deslizador de balance L/R (el motor ya lo aplicaba; ahora tiene control visible) y nuevo interruptor de salida mono que mezcla ambos canales antes del limitador, ideal para una sola bocina o un audífono compartido.
+- La app ya recordaba y restauraba tu último preset/EQ al abrir; se mantiene.
+
+### Sigue donde ibas
+- Al abrir la app se restaura tu última canción en su posición guardada, en pausa y lista para seguir (interruptor «Sigue donde ibas» en Ajustes; si lo apagas, la cola arranca desde el principio).
+
 ## Mejoras de la versión 1.1.0
 
 _Actualización del 2026-12-08 (sin pantallas nuevas ni cambios en los valores DSP aprobados: Corte 45 Hz, Ancho 50 %, EQ de 31 bandas ±8 dB)._
