@@ -136,6 +136,7 @@ import com.example.ui.viewmodel.addPickedVideoUri
 import com.example.ui.viewmodel.analyzeAllTracksReplayGain
 import com.example.ui.viewmodel.applyRtaSuggestionToEqualizer
 import com.example.ui.viewmodel.audioOutputs
+import com.example.ui.viewmodel.buildDspPresetJson
 import com.example.ui.viewmodel.buildDuplicateDeleteIntent
 import com.example.ui.viewmodel.canScheduleExactAlarms
 import com.example.ui.viewmodel.cancelSleepTimerNow
@@ -148,8 +149,10 @@ import com.example.ui.viewmodel.deleteVoiceRecording
 import com.example.ui.viewmodel.dismissPocketLock
 import com.example.ui.viewmodel.estimateConvertSizeMb
 import com.example.ui.viewmodel.exportBackupToUri
+import com.example.ui.viewmodel.exportDspPresetToUri
 import com.example.ui.viewmodel.extractCutterWaveform
 import com.example.ui.viewmodel.hasProximitySensor
+import com.example.ui.viewmodel.hideDuplicateCopies
 import com.example.ui.viewmodel.isNetworkAvailable
 import com.example.ui.viewmodel.liveMicActive
 import com.example.ui.viewmodel.liveMicHowlingWarning
@@ -163,6 +166,7 @@ import com.example.ui.viewmodel.refreshTvRoutes
 import com.example.ui.viewmodel.removeSavedTrackEq
 import com.example.ui.viewmodel.resolveTrackGenreLabel
 import com.example.ui.viewmodel.restoreBackupFromUri
+import com.example.ui.viewmodel.restoreDspPresetFromUri
 import com.example.ui.viewmodel.resumeTrackFromProgress
 import com.example.ui.viewmodel.rtaState
 import com.example.ui.viewmodel.saveCurrentEqForTrack
@@ -193,6 +197,8 @@ import com.example.ui.viewmodel.setPerSongEqEnabled
 import com.example.ui.viewmodel.setPocketModeEnabled
 import com.example.ui.viewmodel.setRememberVolumePerOutput
 import com.example.ui.viewmodel.setResumeOnReconnect
+import com.example.ui.viewmodel.setResumeOnLaunchEnabled
+import com.example.ui.viewmodel.setSleepFadeSeconds
 import com.example.ui.viewmodel.setTouchlessNextEnabled
 import com.example.ui.viewmodel.setTouchlessPrevEnabled
 import com.example.ui.viewmodel.setTouchlessSensitivity
@@ -210,6 +216,7 @@ import com.example.ui.viewmodel.stopVoiceRecordingAndSave
 import com.example.ui.viewmodel.toggleHiddenFolder
 import com.example.ui.viewmodel.toggleLiveMic
 import com.example.ui.viewmodel.trimSongAndSaveNewFile
+import com.example.ui.viewmodel.unhideDuplicates
 import com.example.ui.viewmodel.tvDevices
 import com.example.ui.viewmodel.updateLiveEqKnob
 import com.example.ui.viewmodel.updateMiniEqMacroBand
@@ -403,6 +410,7 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
     // Extra 20 features states
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     val duplicateGroups by viewModel.duplicateGroups.collectAsStateWithLifecycle()
+    val hiddenDuplicateIds by viewModel.hiddenDuplicateIds.collectAsStateWithLifecycle()
     val metadataOverrides by viewModel.metadataOverrides.collectAsStateWithLifecycle()
     val playbackHistory by viewModel.playbackHistory.collectAsStateWithLifecycle()
     val resumeItems by viewModel.resumeItems.collectAsStateWithLifecycle()
@@ -536,6 +544,11 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                                 playbackState.currentTrack?.let { viewModel.toggleFavorite(it.id) }
                             },
                             onAddToPlaylist = viewModel::addTrackToPlaylist,
+                            onSpeedPitchChange = viewModel::setSpeedAndPitch,
+                            onStartSleepTimer = { minutes, endOfTrack ->
+                                viewModel.activateSleepTimer(minutes, endOfTrack, settings.sleepFadeOutVolume)
+                            },
+                            onCancelSleepTimer = viewModel::cancelSleepTimerNow,
                             onNavigateBassEngine = { navigateTopLevel(RetumberoRoute.BassEngine) },
                             onNavigateEqualizer = { navigateTopLevel(RetumberoRoute.Equalizer) },
                             onNavigateEffects = { navigateTopLevel(RetumberoRoute.Effects) },
@@ -595,6 +608,9 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             activeAutoEqReason = activeAutoEqReason,
                             onToggleEnabled = viewModel::toggleEqualizerEnabled,
                             onSelectPreset = viewModel::selectEqPreset,
+                            onExportDspPreset = viewModel::exportDspPresetToUri,
+                            onBuildDspPresetJson = viewModel::buildDspPresetJson,
+                            onRestoreDspPreset = viewModel::restoreDspPresetFromUri,
                             onProBandChange = viewModel::updateProEqBand,
                             onPlayPauseClick = viewModel::togglePlayPause,
                             onPreviousClick = viewModel::previousTrack,
@@ -625,6 +641,8 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             onBassReverbAmountChange = viewModel::setBassReverbAmountPercent,
                             onToggleStereoExpander = viewModel::setStereoExpanderEnabled,
                             onStereoExpanderAmountChange = viewModel::setStereoExpanderAmountPercent,
+                            onBalanceChange = viewModel::setBalance,
+                            onToggleMono = viewModel::setMonoOutput,
                             onPlayPauseClick = viewModel::togglePlayPause,
                             onPreviousClick = viewModel::previousTrack,
                             onNextClick = viewModel::nextTrack,
@@ -673,6 +691,12 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             onDeletePlaylist = viewModel::deletePlaylist,
                             onPlayPauseClick = viewModel::togglePlayPause,
                             onOpenPlayer = { navigateTopLevel(RetumberoRoute.Player) },
+                            sortOption = settings.sortOption,
+                            onSelectSortOption = viewModel::setSortOption,
+                            duplicateGroups = duplicateGroups,
+                            hiddenDuplicatesCount = hiddenDuplicateIds.size,
+                            onHideDuplicates = viewModel::hideDuplicateCopies,
+                            onUnhideDuplicates = viewModel::unhideDuplicates,
                             onOpenVoiceSearch = { navController.navigate(RetumberoRoute.VoiceSearch) },
                             onOpenSortLibrary = { navController.navigate(RetumberoRoute.SortLibrary) },
                             onOpenNewSongsScan = { navController.navigate(RetumberoRoute.NewSongsScan) },
@@ -729,6 +753,12 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             onToggleGapless = viewModel::setGaplessPlayback,
                             onSelectSleepTimer = viewModel::setSleepTimer,
                             onOpenSleepTimer = { navController.navigate(RetumberoRoute.SleepTimer) },
+                            onSelectSleepFadeSeconds = viewModel::setSleepFadeSeconds,
+                            onTogglePauseWired = viewModel::setPauseOnWiredUnplug,
+                            onTogglePauseBluetooth = viewModel::setPauseOnBluetoothDisconnect,
+                            onToggleResumeOnLaunch = viewModel::setResumeOnLaunchEnabled,
+                            onExportBackup = viewModel::exportBackupToUri,
+                            onRestoreBackup = viewModel::restoreBackupFromUri,
                             onToggleKeepScreenOn = viewModel::setKeepScreenOn,
                             onResetAllSettings = viewModel::resetAllSettings,
                             onWithdrawConsent = {
