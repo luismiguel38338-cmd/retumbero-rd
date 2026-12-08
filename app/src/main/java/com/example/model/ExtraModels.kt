@@ -170,3 +170,17 @@ data class RetumberoBackupBundle(
     val bassEngine: BassEngineState = BassEngineState(),
 )
 
+/**
+ * Preset DSP portable (EQ + efectos + motor de bajo) para exportar / importar / compartir
+ * desde la pantalla del ecualizador («Mis ajustes DSP» del usuario).
+ */
+@Serializable
+data class DspPresetBundle(
+    val version: Int = 1,
+    val createdAtMs: Long,
+    val name: String = "Mi preset DSP",
+    val equalizer: EqualizerState,
+    val effects: SoundEffectsState,
+    val bassEngine: BassEngineState = BassEngineState(),
+)
+
