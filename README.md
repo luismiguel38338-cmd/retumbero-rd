@@ -45,3 +45,28 @@ gradle testDebugUnitTest
 ```
 
 En GitHub Actions el proyecto compila mediante `./gradlew assembleDebug` y `./gradlew testDebugUnitTest` (`.github/workflows/build.yml`).
+
+## Mejoras de la versión 1.1.0
+
+_Actualización del 2026-12-08 (sin pantallas nuevas ni cambios en los valores DSP aprobados: Corte 45 Hz, Ancho 50 %, EQ de 31 bandas ±8 dB)._
+
+### Navegación sin rebotes
+- Auditoría completa de la navegación: un solo `NavController` en el nivel superior, navegación entre pestañas con `launchSingleTop` + `restoreState` + `popUpTo` con `saveState`, y pestaña resaltada ligada a cada destino. Sin navegaciones disparadas desde efectos o recomposiciones: la app ya no «se devuelve» al tocar botones o pestañas.
+
+### Audio y volumen
+- Limitador final SIEMPRE con rodilla suave y techo máximo ≈ −1 dBFS: antes, con la protección de bocinas desactivada, la salida podía recortar en seco a 0 dBFS (el sonido «roto» a volumen alto).
+- La ruta de ganancia/volumen del procesador (preamp + fundidos) ahora SIEMPRE baja y sube con rampa por muestra (~35 ms), aunque «Cambios suaves» esté apagado: se acabó el «glitch» al subir el volumen rápido.
+- Verificado: el volumen de la app usa SOLO el volumen multimedia del sistema (`STREAM_MUSIC`), sin doble amplificación; los efectos nativos se crean una sola vez por sesión de audio y se reutilizan.
+
+### Transformación moderna (diseño Prompt 5, en código)
+- Botones y tarjetas compartidos que reaccionan al dedo: se hunden con resorte al tocarlos (barra inferior, mini reproductores, selector del rack DSP).
+- Barra inferior: icono activo rojo que crece con animación, color animado y punto indicador con fundido + escala.
+- Icono de Reproducir/Pausa que se transforma con fundido + escala (mini reproductor, rack DSP y reproductor principal), sin cortes.
+- Perillas del DSP y deslizadores del EQ: el valor dibujado se anima suave hacia su objetivo (arco, aguja, relleno y pulgar), sin tocar la lógica de gestos.
+- Token de color de panel profundo centralizado en el tema (`PanelDeepBg`).
+
+### Optimización
+- Listas de Biblioteca e Inicio con claves estables por canción/álbum/artista/lista (verificado) y carátulas Coil servidas al tamaño del elemento, con cachés de memoria y disco acotados.
+
+### Auditoría de permisos
+- Manifiesto revisado contra las funciones reales de la app: se añadió `VIBRATE` (respuesta háptica de los controles). Ya estaban y se mantienen, cada uno con su función: `READ_MEDIA_AUDIO` y `READ_MEDIA_VIDEO` (biblioteca; en Android 12 o inferior, `READ_EXTERNAL_STORAGE` con `maxSdkVersion 32`), `RECORD_AUDIO` (grabadora, micrófono en vivo y analizador), `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_MEDIA_PLAYBACK` (servicio de reproducción declarado con `foregroundServiceType="mediaPlayback"`), `WAKE_LOCK`, `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM` (despertador musical exacto), `BLUETOOTH`/`BLUETOOTH_CONNECT` (rutas de audio y modo carro), `SYSTEM_ALERT_WINDOW` (mini reproductor flotante), `WRITE_SETTINGS` (fijar tonos del sistema, con su acceso especial gestionado en la app), `MODIFY_AUDIO_SETTINGS`, `INTERNET` + `ACCESS_NETWORK_STATE` (portadas automáticas y descubrimiento Cast). El flujo en tiempo de ejecución pide el permiso correcto según la versión de Android (medios en API 33+, almacenamiento en versiones anteriores).
