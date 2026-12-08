@@ -496,6 +496,8 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
         val balance = if (masterActive) fx.balance.coerceIn(-1f, 1f) else 0f
         val leftGain = if (balance > 0f) (1f - balance).toDouble() else 1.0
         val rightGain = if (balance < 0f) (1f + balance).toDouble() else 1.0
+        // Salida mono real: la mezcla (L+R)/2 se reparte idéntica a ambos canales antes del limitador
+        val monoOutput = fx.monoOutput
 
         val surroundPct = if (!masterActive) {
             0
@@ -705,8 +707,13 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
                     }
                 }
 
-                val preLimitL = l * leftGain * smoothedPreampLinear
-                val preLimitR = r * rightGain * smoothedPreampLinear
+                var preLimitL = l * leftGain * smoothedPreampLinear
+                var preLimitR = r * rightGain * smoothedPreampLinear
+                if (monoOutput) {
+                    val monoMix = (preLimitL + preLimitR) * 0.5
+                    preLimitL = monoMix
+                    preLimitR = monoMix
+                }
                 if (max(abs(preLimitL), abs(preLimitR)) > 0.96) {
                     blockDangerHits++
                 }
