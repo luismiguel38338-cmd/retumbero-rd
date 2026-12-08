@@ -23,6 +23,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -69,6 +71,8 @@ fun EffectsScreen(
     onBassReverbAmountChange: (Int) -> Unit,
     onToggleStereoExpander: (Boolean) -> Unit,
     onStereoExpanderAmountChange: (Int) -> Unit,
+    onBalanceChange: (Float) -> Unit,
+    onToggleMono: (Boolean) -> Unit,
     onPlayPauseClick: () -> Unit,
     onPreviousClick: () -> Unit,
     onNextClick: () -> Unit,
@@ -200,6 +204,16 @@ fun EffectsScreen(
                 knobTag = "effects_stereo_expander_knob",
             )
 
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Tarjeta 3: SALIDA ESTÉREO — Balance L/R real del procesador + salida mono real
+            StereoOutputCard(
+                balance = fxState.balance,
+                monoOutput = fxState.monoOutput,
+                onBalanceChange = onBalanceChange,
+                onToggleMono = onToggleMono,
+            )
+
             Spacer(modifier = Modifier.height(16.dp))
         }
 
@@ -219,6 +233,118 @@ fun EffectsScreen(
             currentTab = BottomNavTab.DSP,
             onTabSelected = onNavigateTab,
         )
+    }
+}
+
+@Composable
+private fun StereoOutputCard(
+    balance: Float,
+    monoOutput: Boolean,
+    onBalanceChange: (Float) -> Unit,
+    onToggleMono: (Boolean) -> Unit,
+) {
+    val colors = LocalRetumberoColors.current
+    val cardShape = RoundedCornerShape(18.dp)
+    val balanceLabel = when {
+        balance <= -0.05f -> "Izquierda ${(kotlin.math.abs(balance) * 100).roundToInt()}%"
+        balance >= 0.05f -> "Derecha ${(balance * 100).roundToInt()}%"
+        else -> "Centro"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(Color(0xFF121216))
+            .border(1.dp, Color(0xFF26262F), cardShape)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Text(
+            text = "SALIDA ESTÉREO",
+            color = Color.White,
+            fontFamily = SpaceGroteskFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.5.sp,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "BALANCE L/R Y MEZCLA MONO DEL PROCESADOR",
+            color = colors.textSecondary,
+            fontFamily = JetBrainsMonoFamily,
+            fontSize = 10.sp,
+            letterSpacing = 0.6.sp,
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Balance", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(
+                text = balanceLabel,
+                color = colors.accentBright,
+                fontFamily = JetBrainsMonoFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.5.sp,
+            )
+        }
+        Slider(
+            value = balance,
+            onValueChange = onBalanceChange,
+            valueRange = -1f..1f,
+            colors = SliderDefaults.colors(
+                thumbColor = colors.accentBright,
+                activeTrackColor = colors.accent,
+                inactiveTrackColor = Color(0xFF28282E),
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("effects_balance_slider"),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("I", color = colors.textMuted, fontFamily = JetBrainsMonoFamily, fontSize = 11.sp)
+            Text("C", color = colors.textMuted, fontFamily = JetBrainsMonoFamily, fontSize = 11.sp)
+            Text("D", color = colors.textMuted, fontFamily = JetBrainsMonoFamily, fontSize = 11.sp)
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Salida mono",
+                    color = colors.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = "La misma mezcla en ambos oídos (una sola bocina o audífono compartido)",
+                    color = colors.textMuted,
+                    fontSize = 11.5.sp,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Switch(
+                checked = monoOutput,
+                onCheckedChange = onToggleMono,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = colors.accentBright,
+                    uncheckedThumbColor = colors.textSecondary,
+                    uncheckedTrackColor = Color(0xFF23232B),
+                ),
+                modifier = Modifier.testTag("effects_mono_switch"),
+            )
+        }
     }
 }
 
