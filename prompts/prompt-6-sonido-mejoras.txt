@@ -1,0 +1,74 @@
+PROMPT 6 — RETUMBÓN RD: ARREGLO TOTAL DEL SISTEMA DE SONIDO + MEJORAS
+(Pegar en Google AI Studio DESPUÉS de los prompts 1, 2, 3 y 5 corregido. NO usar el prompt 4.)
+
+Actualiza la app RETUMBÓN RD (com.lmproduce.retumbonrd) con el enfoque principal en
+dejar el SISTEMA DE SONIDO profesional, limpio y sin fallos, y añade las mejoras
+indicadas. No cambies el diseño (negro puro con acentos rojos), no agregues pantallas
+nuevas, no agregues radio, streaming ni YouTube Music: la app sigue reproduciendo
+SOLO la música guardada en el teléfono.
+
+=== PARTE 1: ARREGLO DEL SISTEMA DE SONIDO (LO PRINCIPAL) ===
+
+1. CADENA DSP EN 32 BITS SIN DISTORSIÓN:
+   - Reescribe la cadena de audio como procesadores de Media3 (AudioProcessor
+     personalizados) en flotante de 32 bits, en este orden fijo:
+     Preamp → Motor de Bajo → Ecualizador 31 bandas → Reverb Schroeder →
+     Expansor estéreo → Limitador final.
+   - Limitador final con soft-clipping: el techo de salida queda en -0,3 dB y la
+     señal NUNCA debe saturar ni sonar "rota" aunque el bajo y el EQ estén al máximo.
+   - Mantén EXACTOS los valores ya aprobados: Motor de Bajo con Corte 45 Hz y
+     Ancho 50%; EQ de 31 bandas ISO de 20 Hz a 20 kHz con rango +8/0/-8 dB; los
+     valores de reverb Schroeder y expansor estéreo de las capturas de referencia.
+
+2. SIN CLICS NI CORTES AL MOVER CONTROLES:
+   - Todos los cambios de parámetros (volumen, perillas del DSP, bandas del EQ,
+     intensidad del bajo) se aplican con rampa suave (ramping de 30-50 ms).
+     Está PROHIBIDO que se escuchen clics, "pops" o saltos al mover cualquier control.
+   - El volumen usa curva logarítmica (perceptual): subir y bajar se siente parejo,
+     sin saltos bruscos entre niveles, y jamás debe "glitchear" ni entrecortarse
+     al subirlo rápido (este era el fallo reportado: corrígelo de raíz aplicando
+     el volumen dentro del procesador de audio con rampa, no con saltos del sistema).
+
+3. REPRODUCCIÓN ESTABLE, SIN CORTES:
+   - Aumenta el tamaño del búfer de audio para eliminar cortes y tartamudeos,
+     manteniendo la respuesta de los controles rápida.
+   - La música NO se corta con la pantalla apagada ni al cambiar de app:
+     servicio en primer plano correcto, WakeLock parcial bien gestionado y
+     manejo de foco de audio (pausa suave si entra una llamada o notificación
+     larga, y reanuda sola con fundido cuando termina).
+   - Paso de una canción a otra con fundido cruzado corto y reproducción sin
+     pausas reales entre pistas seguidas (gapless cuando el formato lo permita).
+   - Al dar Play/Pausa, el sonido entra y sale con un fundido breve (nada de
+     arranques ni cortes secos).
+
+4. CALIDAD DEL BAJO Y DEL EQ:
+   - Motor de Bajo: subgrave limpio y con pegada, sin "boom" sucio ni vibración
+     distorsionada; añade realce de armónicos para que el bajo se sienta también
+     en bocinas pequeñas, sin subir el volumen real.
+   - EQ de 31 bandas con filtros biquad de fase mínima y respuesta suave entre
+     bandas vecinas (sin picos raros al subir una sola banda).
+
+=== PARTE 2: COSAS NUEVAS (DENTRO DE LAS PANTALLAS QUE YA EXISTEN) ===
+
+5. PRESETS DE EQ NUEVOS (en la pantalla del EQ, junto a los actuales):
+   Merengue, Salsa, Perico Ripiao, Reguetón, Balada, Rock, Jazz y Clásica.
+   Los actuales se quedan: Plano, Bajo, Musicólogo, Bachata, Dembow, Personalizado.
+
+6. VOLUMEN PAREJO (en Ajustes): interruptor que iguala el volumen percibido
+   entre canciones para que una no suene mucho más alta que otra.
+
+7. TEMPORIZADOR MEJORADO (en Ajustes): apagar la música en 15/30/45/60/90
+   minutos, bajando el volumen poco a poco en el último minuto (fundido de
+   salida, no corte seco).
+
+8. COMPARTIR MIS AJUSTES DSP (en la pantalla Mis Ajustes DSP): exportar cada
+   ajuste guardado como archivo e importarlo en otro teléfono; también poder
+   compartirlo por WhatsApp como archivo adjunto.
+
+9. SEGUIR DONDE IBAS (mejora de la Biblioteca): al abrir la app, la Biblioteca
+   recuerda la última canción, la posición exacta y la lista que estaba sonando.
+
+REGLAS FINALES:
+- No quites ninguna función actual ni cambies los valores DSP aprobados.
+- Nada de pantallas nuevas: todo entra en las pantallas existentes.
+- Al terminar, la app debe compilar sin errores y sonar limpia a volumen máximo.

@@ -1,0 +1,90 @@
+PROMPT FINAL ÚNICO — RETUMBÓN RD (TODO EN UNO: BASE + NIVEL PRO + CORRECCIONES + DISEÑO + SONIDO)
+Pega SOLO este prompt en Google AI Studio (proyecto nuevo o el mismo de RETUMBÓN RD): contiene juntos el Prompt 1, el Prompt 2, el Prompt 3, el Prompt 5 CORREGIDO y el Prompt 6. Ya NO hace falta pegar los prompts por separado. El Prompt 4 queda PROHIBIDO (no existe para este proyecto).
+
+============================================================
+0) REGLAS QUE MANDAN SOBRE TODO LO DEMÁS
+============================================================
+- App: RETUMBÓN RD, marca LM Produce, applicationId com.lmproduce.retumbonrd, Kotlin + Jetpack Compose + Media3, todo en español.
+- SOLO música guardada en el teléfono: NADA de radio, NADA de streaming, NADA de YouTube Music.
+- SOLO 13 pantallas: 1 Bienvenida · 2 Términos · 3 Configuración Inicial · 4 Biblioteca · 5 Reproductor · 6 DSP Motor de Bajo · 7 EQ 31 bandas · 8 Efectos Espaciales · 9 Ajustes · 10 Reproductor Pro · 11 DSP Pro · 12 Biblioteca Pro · 13 Mis Ajustes DSP.
+- PROHIBIDO crear Crossover, Doble Subwoofer, Modo Competencia/POTENCIA y Salidas de Audio (eran el Prompt 4, rechazado). Si el PDF adjunto trae páginas 14–17 con eso, IGNÓRALAS.
+- Valores DSP aprobados, EXACTOS e intocables: Motor de Bajo con Corte 45 Hz y Ancho 50%; EQ de 31 bandas ISO 20 Hz–20 kHz con rango +8/0/−8 dB; reverb Schroeder y expansor estéreo con los valores de las capturas de referencia.
+- Estilo: fondo negro puro, acento rojo, tarjetas oscuras redondeadas, perillas negras con arco rojo, tipografía blanca en negrita. Logo discreto (bocina gris en círculo con onda roja fina), también como icono adaptable. Sin icono ni texto de versión al pie de ninguna pantalla.
+- Flujo de primer inicio obligatorio: Bienvenida → Términos (casilla + ACEPTAR Y CONTINUAR) → Configuración Inicial → Biblioteca. El reproductor NUNCA aparece antes. En inicios siguientes, directo a Biblioteca. Todo guardado en DataStore.
+
+============================================================
+1) LA BASE (PROMPT 1)
+============================================================
+CONFIGURACIÓN DSP:
+- MOTOR DE BAJO: pastilla «MOTOR DE BAJO ACTIVO» con interruptor general; perilla INTENSIDAD 0–100%; perilla CORTE (sweep) 35–80 Hz (referencia 45 Hz); perilla ANCHO 0–100% (referencia 50%); medidor de nivel del bajo en vivo que reacciona al audio real; reconstrucción de graves con sub-armónicos una octava abajo; todo reacciona en tiempo real sin cortes.
+- EQ 31 BANDAS: bandas ISO 20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1k, 1.25k, 1.6k, 2k, 2.5k, 3.15k, 4k, 5k, 6.3k, 8k, 10k, 12.5k, 16k, 20k; rango +8/0/−8 dB; UNA rejilla con desplazamiento horizontal; deslizadores con relleno rojo. Presets base: Plano, Bajo, Musicólogo, Bachata, Dembow, Personalizado (se guarda solo al mover una banda). Pre-ganancia automática anti-distorsión.
+- EFECTOS ESPACIALES: REFUERZO DE BAJO / REVERB Schroeder (pre-delay 14 ms, 4 comb + 2 all-pass, perilla CANTIDAD 0–100%); MEJORADOR / EXPANSOR ESTÉREO (pre-delay 35 ms, RT60 1.5–2 s, amortiguación de agudos, limitador de mezcla húmeda, perilla CANTIDAD 0–100%). Cada tarjeta con su interruptor.
+- SALIDA Y PROTECCIÓN: limitador final brick-wall; Protección de bocinas activable; Límite de volumen seguro 90%; Advertencia de nivel peligroso; Cambios suaves con rampas en todos los parámetros.
+PANTALLAS: pestañas inferiores fijas INICIO · MI MÚSICA · BUSCAR · DSP · AJUSTES. Biblioteca con tarjetas: Reproducir todo (aleatorio) con total de canciones, Listas, Canciones, Artistas, Álbumes y Alta Resolución (FLAC/24-bit por formato); todo sale del MediaStore. Reproductor: portada grande, título/artista, barra de progreso roja, controles completos (aleatorio, anterior, play/pausa en círculo rojo, siguiente, repetir) y accesos directos a DSP y ECUALIZADOR.
+AJUSTES (solo estos, interruptores rojos): Motor de bajo activado, Protección de bocinas, Límite de volumen seguro 90%, Cambios suaves, Fundido cruzado 0–12 s, Reproducción sin pausas, Temporizador de apagado, Mantener pantalla encendida, Restablecer ajustes. Sin temas ni colores de acento.
+FUNCIONES DE RETUMBERO RD QUE SE MANTIENEN (todas, mejoradas): listas propias, buscar, favoritos, cola, sigue donde ibas, lo último que sonó, mini reproductor, notificación con controles, Android Auto, enviar a la TV (Cast), carpetas (incl. ocultas), editar datos de la canción, limpiar duplicados, compartir canción, portadas automáticas, volumen parejo, velocidad y tono, modo carro, modo fiesta, prueba de bocinas, crear tono de llamada, despertador musical, grabadora de voz, videos del teléfono, convertir audio, agita para cambiar, copia de seguridad de ajustes y listas.
+RENDIMIENTO BASE: arranque rápido; biblioteca en segundo plano con paginación y LazyColumn; sin trabajo pesado en el hilo principal; DSP sonando con pantalla apagada (servicio en primer plano Media3); caché de portadas con límite; archivos dañados se saltan sin cerrar la app; permiso de audio con el diálogo normal de Android en el momento de uso; estado del DSP guardado en DataStore y restaurado al abrir.
+
+============================================================
+2) NIVEL PRO (PROMPT 2): PANTALLAS 10–13 Y LAS 44 MEJORAS
+============================================================
+- REPRODUCTOR PRO: espectro en vivo bajo la portada; botones −10 s y +30 s; gestos (deslizar sobre la portada cambia de canción; doble toque derecha +10 s, izquierda −10 s); fila de acciones: compartir, temporizador, favorito, cola.
+- DSP PRO: compresor multibanda (Bajo/Medio/Agudo), generador de sub-bajo (perilla, 40 Hz por defecto), EQ paramétrico con curva suave y puntos ajustables (frecuencia, ganancia, Q), medidor de ganancia del limitador en vivo.
+- BIBLIOTECA PRO: búsqueda por voz; filtros por carpeta/artista/año/género/duración; selección múltiple con barra de acciones (etiquetas por lotes, compartir, borrar); ordenación avanzada.
+- MIS AJUSTES DSP: exportar/importar ajustes completos (EQ + Motor de Bajo + efectos) como archivo .retumbon; ajustes de la comunidad; tarjeta «Estoy escuchando» para compartir en redes.
+LAS 44 MEJORAS: (Sonido) compresor multibanda; EQ paramétrico; generador de sub-bajo; medidor del limitador en vivo; detección de saturación con aviso; balance L/R y mono/estéreo; retardo por canal; prueba de fase; barrido de tonos 20 Hz–20 kHz; presets Merengue, Salsa, Reguetón, Trap, Bachata Clásica. (Velocidad) arranque <1 s; escaneo incremental; biblioteca fluida con 50.000 canciones; caché de portadas configurable; modo de bajo consumo. (Reproductor) gestos; −10/+30 s; temporizador con desvanecimiento; notificación grande con portada; controles en pantalla de bloqueo; botones de audífonos; espectro en vivo; continuar al conectar audífonos. (Biblioteca) búsqueda por voz; ordenar por año/género/carpeta/duración; cola reordenable arrastrando; editor de etiquetas por lotes; portadas en alta calidad con elección manual; papelera de canciones borradas; carpetas con conteo. (Compartir) exportar ajustes DSP; importar ajustes; tarjeta «Estoy escuchando»; respaldo automático en el Google Drive del usuario. (Estabilidad) modo seguro tras fallos repetidos; aviso de volumen peligroso con audífonos; exportar registro de errores; cambios DSP siempre con rampas. (Uso diario) perfil de carro automático por Bluetooth; despertador con subida gradual; comandos del Asistente de Google; Android Auto simplificado; «Ver los términos» y rehacer configuración inicial desde Ajustes; mini tutorial de 3 pasos al entrar al DSP por primera vez.
+
+============================================================
+3) CORRECCIÓN DE NAVEGACIÓN (PROMPT 3 — FALLO «LA APP SE DEVUELVE»)
+============================================================
+1. UN SOLO NavController con rememberNavController() en el nivel más alto; prohibido crearlo dentro de pantallas.
+2. Pestañas navegan SIEMPRE con navigate(ruta) { launchSingleTop = true; restoreState = true; popUpTo(grafo) { saveState = true } }.
+3. Pestaña seleccionada derivada de la ruta actual (currentBackStackEntry), nunca de una variable propia.
+4. Ningún navigate()/popBackStack() desde LaunchedEffect, efectos secundarios ni el cuerpo de un @Composable: solo como respuesta directa al toque.
+5. Al terminar Términos y Configuración Inicial se navega a Biblioteca UNA vez y esas pantallas salen de la pila (popUpTo inclusive).
+6. Botones protegidos contra doble toque (se desactivan hasta completar la navegación).
+7. Estado por pantalla con rememberSaveable/ViewModel.
+8. Botón Atrás del sistema normal: vuelve a la pantalla anterior real; en Biblioteca sale de la app.
+
+============================================================
+4) CORRECCIÓN DE AUDIO (PROMPT 3) + SONIDO PROFESIONAL (PROMPT 6)
+============================================================
+- CADENA DSP en flotante de 32 bits con procesadores de Media3 (AudioProcessor personalizados), orden fijo: Preamp → Motor de Bajo → EQ 31 bandas → Reverb Schroeder → Expansor estéreo → Limitador final.
+- GANANCIA POR ETAPAS: headroom de −6 dB antes del EQ/Motor de Bajo; compensación automática de pre-ganancia según la suma de ganancias positivas; la señal NUNCA pasa de 0 dBFS.
+- LIMITADOR FINAL siempre activo: soft-clipping con techo −0,3/−1 dB, ataque rápido y liberación suave. Nada suena «roto» ni con el bajo y el EQ al máximo.
+- VOLUMEN SIN DOBLE AMPLIFICACIÓN: solo el volumen multimedia del sistema (STREAM_MUSIC); la ganancia interna queda fija en su punto seguro; curva logarítmica (perceptual); el volumen se aplica dentro del procesador de audio con rampa, NUNCA con saltos del sistema (este era el fallo del «glitch» al subir el volumen: corregido de raíz).
+- RAMPAS de 30–50 ms en TODO cambio (volumen, perillas, bandas, intensidad). Cambiar un parámetro NO recrea el reproductor ni los efectos ni reinicia la canción.
+- EFECTOS FIJOS A LA SESIÓN: EQ, motor de bajo y efectos se crean UNA vez ligados al audioSessionId y se reutilizan toda la sesión; prohibido crear/destruir efectos al cambiar de canción o de volumen.
+- BÚFER de audio aumentado contra cortes/tartamudeos sin perder respuesta rápida; nada de cálculo pesado, disco ni logs dentro del bucle de audio.
+- Pantalla apagada y cambio de app sin cortes: servicio en primer plano correcto, WakeLock parcial bien gestionado, foco de audio con pausa suave y reanudación con fundido.
+- Fundido cruzado corto entre canciones y gapless real cuando el formato lo permite; Play/Pausa entra y sale con fundido breve.
+- Normalización (volumen parejo) actúa ANTES del DSP, no después.
+- BAJO: subgrave limpio con pegada, sin «boom» sucio; realce de armónicos para bocinas pequeñas sin subir el volumen real. EQ con biquads de fase mínima y respuesta suave entre bandas vecinas.
+- Si un efecto no se puede crear en un teléfono concreto, la música sigue SIN ese efecto (degradación elegante): nunca muda, nunca se cierra.
+MEJORAS DE SONIDO DEL PROMPT 6 (dentro de las pantallas existentes):
+- Presets de EQ nuevos junto a los actuales: Merengue, Salsa, Perico Ripiao, Reguetón, Balada, Rock, Jazz, Clásica (se quedan Plano, Bajo, Musicólogo, Bachata, Dembow, Personalizado y los del Nivel Pro).
+- VOLUMEN PAREJO en Ajustes (interruptor).
+- TEMPORIZADOR mejorado: 15/30/45/60/90 min con bajada gradual del volumen en el último minuto.
+- COMPARTIR MIS AJUSTES DSP: exportar/importar cada ajuste como archivo y compartirlo por WhatsApp.
+- SEGUIR DONDE IBAS mejorado: la Biblioteca recuerda última canción, posición exacta y lista al reabrir.
+
+============================================================
+5) DISEÑO Y MOVIMIENTO (PROMPT 5 CORREGIDO — SIN PANTALLAS NUEVAS)
+============================================================
+- BOTONES DINÁMICOS: todo botón se hunde al tocar (escala 0,96) con resorte suave y vuelve; al mantenerlo, brillo rojo sutil en el borde. Play/Pausa se transforma con animación (triángulo ↔ pausa sin corte). Interruptores con deslizamiento y transición de color. Perillas que giran siguiendo el dedo con inercia y leve rebote; arco rojo animado al valor. Deslizadores del EQ con interpolación continua y curva redibujada fluida a 60 fps. Indicador de pestañas que se DESLIZA entre pestañas; icono activo crece y se ilumina. Micro-vibración háptica suave en acciones clave (desactivable en Ajustes). Botones principales con brillo animado sutil.
+- MOVIMIENTO FLUIDO: transiciones entre pantallas con deslizamiento + desvanecido cruzado de 250 ms (FastOutSlowIn); portada que CRECE desde el mini reproductor al abrir el Reproductor (elemento compartido) y vuelve al cerrarlo; listas con entrada escalonada; tarjetas que se mueven al reordenar/borrar; espectro y medidores a 60 fps con valores interpolados; Bienvenida con logo en fundido + escala y barra de carga fluida. Ninguna animación puede trabar la interfaz: herramientas de animación de Compose, claves estables, sin recomposiciones innecesarias; en teléfonos lentos se acortan las animaciones solas.
+- ACABADO: tarjetas con sombras suaves y bordes finos luminosos en rojo muy sutil; degradado negro casi imperceptible (nunca colores nuevos); esquinas redondeadas uniformes y espaciados consistentes en todo el sistema; jerarquía tipográfica clara con los números del DSP como protagonistas; portadas con reflejo/brillo sutil y carátula generada (degradado + inicial) cuando falta la portada; iconos de un solo estilo, activo en rojo e inactivo en gris; medidor de nivel y conos de subwoofer moviéndose CON el bajo real.
+- SISTEMA POR DENTRO: librerías actualizadas a versiones estables (Compose, Media3, Navigation); un solo tema de diseño (colores, tipografía, formas, animaciones) en un único sitio; sin código duplicado ni recursos sin usar; accesibilidad básica (textos que crecen sin romperse, zonas táctiles ≥48 dp, contraste suficiente).
+
+============================================================
+6) ENTREGA (ESTÁNDAR GITHUB ACTIONS)
+============================================================
+- Proyecto completo que compila en GitHub Actions: Gradle Wrapper completo; workflow con checkout, setup-java (JDK 17, temurin), caché de Gradle, ./gradlew assembleDebug y testDebugUnitTest en verde, APK subido como artefacto.
+- Solo google() y mavenCentral(); sin Firebase; sin rutas absolutas ni keystores en el repo (firma debug). AGP 8.x, Kotlin 2.x, Compose BOM reciente, compileSdk/targetSdk 35, minSdk 26.
+- README en español: qué hace la app, la configuración DSP completa, las 13 pantallas, las correcciones aplicadas y cómo compilar. Lo que no se pueda implementar se declara en el README: NADA de funciones simuladas.
+
+PRUEBAS OBLIGATORIAS ANTES DE ENTREGAR:
+- Navegación: tocar todas las pestañas y botones 20 veces en distinto orden: la app nunca regresa sola; cada pestaña conserva su estado.
+- Volumen: subir y bajar de 0 a máximo 10 veces con Motor de Bajo al 100% y bandas del EQ al máximo: sin trabas, clics, distorsión ni reinicios de la canción.
+- Cambiar de canción con el DSP encendido: sin silencio, corte ni salto de volumen; el espectro se mueve fluido.
+- Recorrer las 13 pantallas tocando cada botón: todo se mueve suave y el acabado se ve de una sola app profesional.

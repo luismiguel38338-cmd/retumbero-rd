@@ -1,0 +1,41 @@
+PROMPT 5 — RETUMBÓN RD: ACTUALIZACIÓN COMPLETA DEL SISTEMA (DISEÑO BONITO, BOTONES DINÁMICOS, TODO FLUIDO) — VERSIÓN CORREGIDA
+Pega este prompt en el MISMO proyecto de Google AI Studio de RETUMBÓN RD, después de los Prompts 1, 2 y 3. Es una actualización de CÓMO SE VE y CÓMO SE SIENTE la app: SIN pantallas nuevas y SIN funciones nuevas — las mismas 13 pantallas y las mismas funciones, pero con un acabado visual superior y movimiento fluido en todo. Se mantienen: nombre RETUMBÓN RD, logo discreto, colores negro y rojo, la configuración DSP exacta, el flujo de primer inicio y las correcciones del Prompt 3 (navegación y audio NO se tocan en su lógica). applicationId: com.lmproduce.retumbonrd.
+
+CORRECCIÓN IMPORTANTE — LÉELA ANTES DE APLICAR EL RESTO: este proyecto tiene SOLO las 13 pantallas (1 Bienvenida · 2 Términos · 3 Configuración Inicial · 4 Biblioteca · 5 Reproductor · 6 DSP Motor de Bajo · 7 EQ 31 bandas · 8 Efectos Espaciales · 9 Ajustes · 10 Reproductor Pro · 11 DSP Pro · 12 Biblioteca Pro · 13 Mis Ajustes DSP). Las pantallas 14 Crossover Pro, 15 Doble Subwoofer, 16 Modo Competencia y 17 Salidas de Audio NO existen en este proyecto y NO se crean: si el PDF que te pasaron las trae, IGNORA las páginas 14 a 17. No agregues ninguna pantalla ni función nueva por ninguna mención suelta de Crossover, Doble Subwoofer, Modo Competencia o Salidas de Audio.
+
+1) BOTONES DINÁMICOS (lo principal)
+- Todo botón REACCIONA al dedo: al tocarlo se hunde un poco (escala 0,96) con resorte suave y vuelve; al mantenerlo, brillo rojo sutil en el borde. Nada de botones «muertos» que no se mueven.
+- El botón de reproducir/pausa se TRANSFORMA con animación (el triángulo se convierte en pausa y al revés, sin corte).
+- Los interruptores (toggles) se deslizan con resorte y cambian de color con transición, no de golpe.
+- Las perillas (Motor de Bajo y volumen) giran siguiendo el dedo con inercia suave: al soltar, terminan de girar con un leve rebote físico, y su arco rojo se dibuja animado al valor.
+- Los deslizadores del EQ siguen el dedo SIN saltos (interpolación continua) y la curva del EQ se redibuja fluida a 60 fps mientras se mueve.
+- La barra inferior de pestañas: el indicador rojo se DESLIZA de una pestaña a otra (no aparece de golpe) y el icono activo crece un poco y se ilumina.
+- Cada acción confirma con micro-vibración (háptica) suave: tocar, activar un interruptor, llegar al máximo de una perilla. Ajuste en Ajustes para desactivarla.
+- Botones de acción principal (Aceptar y continuar, Empezar a escuchar, Guardar) con brillo animado sutil que respira, para que el ojo vaya solo a ellos.
+
+2) MOVIMIENTO FLUIDO EN TODA LA APP
+- Transiciones entre pantallas: deslizamiento + desvanecido cruzado de 250 ms con curva suave (FastOutSlowIn); nunca cortes secos.
+- Al abrir el Reproductor desde el mini reproductor, la portada CRECE hasta su tamaño (transición de elemento compartido); al cerrarlo, vuelve a encogerse en su sitio.
+- Las listas entran con animación escalonada (cada tarjeta aparece con un leve desplazamiento, una tras otra) y al borrar o reordenar, las tarjetas se mueven a su nuevo sitio, no desaparecen de golpe.
+- El espectro y los medidores se mueven a 60 fps con suavizado (los valores se interpolan; nada de barras temblando a saltos).
+- La pantalla de Bienvenida: el logo entra con un fundido + escala suave, y la barra de carga avanza fluida (sin pasos).
+- Regla de oro: NINGUNA animación puede trabar la interfaz — todo se anima con las herramientas de animación de Compose (animate*AsState, AnimatedContent, rememberInfiniteTransition solo donde aporte), con claves estables y sin recomposiciones innecesarias; si un teléfono es lento, la app reduce sola la duración de las animaciones en vez de trabarse.
+
+3) ACABADO VISUAL MÁS BONITO (misma identidad negro/rojo)
+- Profundidad: tarjetas con sombras suaves y bordes finos luminosos en rojo muy sutil; fondos con un degradado negro casi imperceptible (nunca plano muerto, nunca colores nuevos).
+- Esquinas redondeadas uniformes en todo el sistema (mismo radio en tarjetas, botones y tarjetas de canciones) y espaciados consistentes: que todo se vea de UNA sola app profesional.
+- Tipografía con jerarquía clara: títulos grandes y gruesos, textos de apoyo en gris suave, números del DSP (100%, 45 Hz, 50%) como protagonistas de su pantalla.
+- Portadas con su reflejo/brillo sutil y, cuando una canción no tiene portada, una carátula generada con el degradado de la app y la inicial del título (bonita, no un hueco gris).
+- Iconos de un solo estilo (misma línea y grosor) en toda la app; el icono activo siempre en rojo, el inactivo en gris.
+- Pantalla del DSP: el medidor de nivel y los conos de los subwoofers se mueven CON el bajo real, sincronizados y suaves — la app se VE sonando.
+
+4) ACTUALIZACIÓN DEL SISTEMA (por dentro)
+- Actualiza las librerías a sus versiones estables actuales (Compose, Media3, Navigation) y limpia el código viejo: sin duplicados, sin pantallas huérfanas, sin recursos sin usar.
+- Un solo tema de diseño (colores, tipografía, formas y animaciones) definido en un único sitio y usado por todas las pantallas: cambiar un valor ahí lo cambia en toda la app.
+- Rendimiento verificado: arranque en frío fluido, desplazamiento de la biblioteca a 60 fps con 10.000 canciones y memoria estable tras 1 hora de reproducción.
+- Accesibilidad básica: textos que crecen sin romperse, zonas táctiles mínimas de 48 dp y contraste suficiente en los textos grises.
+
+PRUEBAS OBLIGATORIAS ANTES DE ENTREGAR
+- Recorrer TODAS las pantallas tocando cada botón: todo se mueve suave, nada salta ni se corta, y la navegación sigue sin «devolverse» (corrección del Prompt 3 intacta).
+- Reproducir con el Motor de Bajo al 100% y subir el volumen al máximo: el audio sigue limpio, sin clics (corrección del Prompt 3 intacta) y el espectro se mueve fluido.
+- El proyecto compila en GitHub Actions (assembleDebug + testDebugUnitTest en verde), el APK se genera como artefacto y el README describe esta actualización visual.

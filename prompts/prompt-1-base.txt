@@ -1,0 +1,45 @@
+PROMPT — RETUMBÓN RD (reproductor de música con DSP profesional, estilo negro + rojo)
+
+Construye la aplicación Android «RETUMBÓN RD» completa según el PDF adjunto (9 pantallas + logo), en Kotlin + Jetpack Compose + Media3, todo en español, marca LM Produce. applicationId: com.lmproduce.retumbonrd. Versión 1.0.
+
+LA APP EN UNA FRASE: reproductor de la música guardada en el teléfono (SOLO archivos locales: NADA de radio de emisora, NADA de streaming) con un DSP profesional de carro: motor de reconstrucción de bajo, ecualizador de 31 bandas y efectos espaciales, todo procesando el audio EN VIVO. Estilo visual obligatorio: fondo negro puro, acento rojo, tarjetas oscuras redondeadas, perillas negras con arco rojo, tipografía blanca en negrita. Logo: el del PDF (bocina gris en círculo con la onda roja fina), discreto, también como icono adaptable.
+
+CONFIGURACIÓN DSP EXACTA (la de las capturas de referencia, no la cambies):
+1. MOTOR DE BAJO (pantalla DSP): pastilla «MOTOR DE BAJO ACTIVO» con interruptor general; perilla grande INTENSIDAD 0–100%; perilla CORTE (sweep) 35–80 Hz (valor de referencia 45 Hz); perilla ANCHO (width) 0–100% (referencia 50%); medidor de nivel del bajo en vivo (barras rojas) que reacciona al audio real. El motor reconstruye los graves que las bocinas chicas no reproducen (generación de sub-armónicos una octava abajo) y TODO reacciona en tiempo real: mover cualquier perilla cambia la curva, el medidor y el sonido al instante, sin cortes.
+2. ECUALIZADOR DE 31 BANDAS: bandas ISO de 20 Hz a 20 kHz (20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1k, 1.25k, 1.6k, 2k, 2.5k, 3.15k, 4k, 5k, 6.3k, 8k, 10k, 12.5k, 16k, 20k), rango +8/0/−8 dB como en la captura, UNA sola rejilla con desplazamiento horizontal, deslizadores con relleno rojo. Presets: Plano, Bajo, Musicólogo, Bachata, Dembow, Personalizado (el Personalizado se guarda solo al mover una banda). Ganancia de pre-amplificación automática anti-distorsión.
+3. EFECTOS ESPACIALES (pantalla DSP RACK / SALIDA): tarjeta REFUERZO DE BAJO / REVERB — reverb tipo Schroeder: pre-delay 14 ms, 4 filtros comb + 2 all-pass, cola corta controlada, perilla CANTIDAD 0–100%; tarjeta MEJORADOR / EXPANSOR ESTÉREO — pre-delay 35 ms, RT60 aprox. 1.5–2 s, amortiguación de agudos y limitador de mezcla húmeda, perilla CANTIDAD 0–100%. Cada tarjeta con su interruptor propio.
+4. SALIDA Y PROTECCIÓN: limitador final (brick-wall) para que nunca distorsione; Protección de bocinas activable; Límite de volumen seguro (90% por defecto); Advertencia de nivel peligroso; Cambios suaves (rampas en todos los parámetros para que no se oigan clics ni saltos).
+
+FLUJO DE PRIMER INICIO (obligatorio, corrige el fallo de que el reproductor aparecía de una vez):
+La PRIMERA vez que se abre la app NO se muestra ningún reproductor ni controles de reproducción. El orden es:
+1. BIENVENIDA (la de siempre, ~1 s).
+2. TÉRMINOS Y CONDICIONES: tarjeta con los términos, casilla «Acepto los términos y la política de privacidad» y botón «ACEPTAR Y CONTINUAR» (desactivado hasta marcar la casilla). Sin aceptar, no se entra a la app.
+3. PANEL DE CONFIGURACIÓN INICIAL («Configura tu app — Solo la primera vez»): permiso de acceso a la música, motor de bajo activado, límite de volumen seguro 90%, protección de bocinas y buscar portadas automáticamente; botón «EMPEZAR A ESCUCHAR».
+4. Recién ahí se abre la app (Biblioteca). En los siguientes inicios la app abre directo en la Biblioteca, sin repetir términos ni configuración.
+La aceptación y la configuración inicial se guardan (DataStore); en Ajustes quedan «Ver los términos» y la opción de rehacer la configuración inicial.
+
+PANTALLAS (en el orden del PDF; pestañas inferiores fijas: INICIO · MI MÚSICA · BUSCAR · DSP · AJUSTES):
+1. BIENVENIDA: logo discreto, «RETUMBÓN RD» (RD en rojo), lema «Potencia para tu música» y «Tecnología de reconstrucción de bajos». ~1 segundo, sin bloquear; por detrás se carga la biblioteca.
+2. TÉRMINOS Y CONDICIONES: la pantalla del flujo de primer inicio (punto 2 de arriba).
+3. CONFIGURACIÓN INICIAL: el panel del flujo de primer inicio (punto 3 de arriba).
+4. BIBLIOTECA (Mi Música): tarjetas como las de la captura — Reproducir todo (aleatorio) con el total de canciones, Listas, Canciones, Artistas, Álbumes y Alta Resolución (FLAC/24-bit detectados por formato). Todo sale del MediaStore del teléfono.
+5. REPRODUCTOR: portada grande, título y artista, barra de progreso roja, controles completos (aleatorio, anterior, pausa/play en círculo rojo, siguiente, repetir), accesos directos a DSP y ECUALIZADOR, y «PERDONAME, MI NINA» es solo un ejemplo de portada en el diseño.
+6. DSP (MOTOR DE BAJO): la configuración exacta del punto 1.
+7. EQ 31 BANDAS: la configuración exacta del punto 2.
+8. EFECTOS ESPACIALES: la configuración exacta del punto 3.
+9. AJUSTES: SOLO estos, con interruptores rojos — Motor de bajo activado, Protección de bocinas, Límite de volumen seguro 90%, Cambios suaves, Fundido cruzado (0–12 s), Reproducción sin pausas, Temporizador de apagado, Mantener pantalla encendida, Restablecer ajustes. Sin temas ni colores de acento. Sin icono ni texto de versión al pie de ninguna pantalla.
+
+FUNCIONES QUE SE MANTIENEN DE RETUMBERO RD (todas, mejoradas): listas propias, buscar en la biblioteca, favoritos, cola de reproducción, sigue donde ibas (retomar posición y cola al reabrir), lo último que sonó, mini reproductor, notificación con controles, Android Auto, enviar a la TV (Cast), carpetas (incl. ocultas), editar datos de la canción, limpiar duplicados, compartir canción, portadas automáticas, volumen parejo (normalización), velocidad y tono, modo carro, modo fiesta, prueba de bocinas, crear tono de llamada, despertador musical, grabadora de voz, videos del teléfono (solo audio o con video), convertir audio, agita para cambiar, copia de seguridad de ajustes y listas.
+
+MEJORAR Y OPTIMIZAR TODO (obligatorio):
+- Rendimiento: arranque en frío rápido; la biblioteca se carga en segundo plano con paginación; listas virtuales (LazyColumn) siempre; cero trabajo pesado en el hilo principal; la app no se traba NUNCA, ni con 10.000 canciones.
+- Audio: cadena DSP en tiempo real con búferes pequeños y estables (sin clics, sin cortes al cambiar de pantalla ni al girar); los parámetros se aplican con rampas; el procesamiento sigue sonando con la pantalla apagada (servicio en primer plano de Media3).
+- Batería y memoria: procesamiento eficiente (filtros biquad en cascada reutilizados, sin asignaciones dentro del bucle de audio); caché de portadas con límite de tamaño.
+- Estabilidad: manejo de errores al leer archivos dañados o sin permiso; el permiso de audio se pide en el momento de uso con el diálogo normal de Android; si un archivo falla, la app lo salta y sigue.
+- Código: arquitectura limpia (una sola fuente de verdad para el estado del DSP), todo el estado del DSP se guarda (DataStore) y se restaura al abrir; comentarios en español.
+
+ENTREGA (estándar de excelencia para GitHub Actions):
+- Proyecto completo que compila en GitHub Actions: Gradle Wrapper completo, workflow con checkout, setup-java (JDK 17, temurin), caché de Gradle, ./gradlew assembleDebug y testDebugUnitTest en verde, y subida del APK como artefacto.
+- Dependencias solo de google() y mavenCentral(). Sin rutas absolutas ni keystores en el repo (firma debug).
+- AGP 8.x, Kotlin 2.x, Compose BOM reciente, compileSdk/targetSdk 35, minSdk 26.
+- README en español: qué hace la app, la configuración DSP completa, las 9 pantallas y cómo compilar.

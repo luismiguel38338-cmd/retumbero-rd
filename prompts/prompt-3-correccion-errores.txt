@@ -1,0 +1,38 @@
+PROMPT 3 — RETUMBÓN RD: CORRECCIÓN DE ERRORES (NAVEGACIÓN Y AUDIO)
+Pega este prompt en el MISMO proyecto de Google AI Studio de RETUMBÓN RD, después de los Prompts 1 y 2. No cambies nombre, logo, colores ni pantallas: este prompt SOLO corrige dos fallos reales probados en el teléfono. applicationId: com.lmproduce.retumbonrd.
+
+============================================================
+FALLO 1 — AL TOCAR CUALQUIER BOTÓN, LA APP «SE DEVUELVE»
+============================================================
+Síntoma: el usuario toca un botón o una pestaña y la app regresa sola a la pantalla/botón donde estaba. La navegación no se queda donde el usuario la pone.
+Causa típica a corregir (aplica TODAS):
+1. UN SOLO NavController para toda la app, creado una vez con rememberNavController() en el nivel más alto. Prohibido crear NavController dentro de pantallas o en cada recomposición.
+2. La barra de pestañas navega SIEMPRE así: navigate(ruta) { launchSingleTop = true; restoreState = true; popUpTo(grafo) { saveState = true } }. Así cada pestaña conserva su estado y nunca «rebota» a la anterior.
+3. La pestaña seleccionada se deriva de la ruta actual (currentBackStackEntry), NUNCA de una variable de estado propia que se resetee al recomponer o al volver de otra pantalla.
+4. Ninguna pantalla puede llamar a navigate() ni a popBackStack() desde un LaunchedEffect, un efecto secundario o el cuerpo de un @Composable: la navegación ocurre SOLO como respuesta directa al toque del usuario.
+5. Revisa el flujo de primer inicio: cuando Términos y Configuración Inicial terminan, se navega a Biblioteca UNA sola vez y esas pantallas se sacan de la pila (popUpTo inclusive), para que ningún botón devuelva al usuario a ellas.
+6. Los botones de acción no pueden disparar la navegación dos veces: desactiva el botón tras el primer toque hasta que la navegación se complete (evita el doble toque que abre y devuelve).
+7. El estado de cada pantalla se guarda con rememberSaveable / ViewModel, para que al volver a una pestaña todo esté como el usuario lo dejó (posición de lista, canción, ajustes).
+8. El botón Atrás del sistema se comporta normal: vuelve a la pantalla anterior real, y en Biblioteca sale de la app. Nada de interceptarlo para «devolver» al usuario a otra parte.
+
+============================================================
+FALLO 2 — LA MÚSICA NO SUENA BIEN Y SE «BUGEA» AL SUBIR EL VOLUMEN
+============================================================
+Síntoma: el sonido no se oye limpio y, al subir el volumen, el audio se traba, distorsiona o hace ruidos (glitches).
+Causa típica a corregir (aplica TODAS):
+1. GANANCIA POR ETAPAS (gain staging) obligatoria: antes del EQ y del Motor de Bajo se aplica una atenuación de seguridad (headroom de −6 dB). La suma de ganancias positivas del EQ/DSP calcula una compensación automática de pre-ganancia negativa, para que la señal NUNCA pase de 0 dBFS.
+2. LIMITADOR SIEMPRE ACTIVO A LA SALIDA (techo −1 dB), con ataque rápido y liberación suave: es la última etapa antes de salir el audio. Nada de sonido puede saltárselo.
+3. VOLUMEN SIN DOBLE AMPLIFICACIÓN: la app NO amplifica por su cuenta el volumen del sistema. El control de volumen usa el volumen multimedia del sistema (STREAM_MUSIC) y la ganancia interna de la app se queda fija en su punto seguro; subir el volumen solo mueve UNA ganancia, con curva logarítmica (perceptual), nunca lineal.
+4. CAMBIOS SUAVES, CERO CLICS: todo cambio de volumen, EQ o DSP se aplica con rampas de ganancia (mínimo 30–50 ms), nunca de golpe. Cambiar un parámetro NO recrea el reproductor, NO recrea el efecto y NO reinicia la canción.
+5. EFECTOS FIJOS A LA SESIÓN: el ecualizador, el motor de bajo y los efectos se crean UNA sola vez ligados al audioSessionId del reproductor y se reutilizan toda la sesión. Prohibido crear/destruir efectos al cambiar de canción o de volumen (eso es lo que traba el audio).
+6. HILO DE AUDIO INTOCABLE: ningún cálculo pesado, ninguna lectura de disco ni ningún log dentro del bucle de audio; los parámetros se actualizan con valores ya calculados. Búfer de audio adecuado (nada de búfer mínimo que se quede corto al subir el volumen).
+7. Si una canción viene con volumen muy alto o muy bajo, la normalización (volumen parejo) actúa ANTES del DSP, no después, para no pelear con el limitador.
+8. Manejo de errores: si un efecto no se puede crear en un teléfono concreto, la música sigue sonando SIN ese efecto (degradación elegante), nunca se queda muda ni se cierra la app.
+
+============================================================
+PRUEBAS OBLIGATORIAS ANTES DE ENTREGAR
+============================================================
+- Navegación: tocar TODAS las pestañas y botones 20 veces seguidas en distinto orden: la app nunca regresa sola a otra pantalla; cada pestaña conserva su estado.
+- Volumen: subir y bajar el volumen de 0 a máximo 10 veces mientras suena una canción con el Motor de Bajo al 100% y el EQ con bandas al máximo: sin trabas, sin clics, sin distorsión nueva y sin que la canción se reinicie.
+- Cambiar de canción con el DSP encendido no produce silencio, corte ni salto de volumen.
+- El proyecto sigue compilando en GitHub Actions (assembleDebug + testDebugUnitTest en verde) y el README anota estas dos correcciones.
