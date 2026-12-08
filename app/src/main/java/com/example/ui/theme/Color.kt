@@ -19,3 +19,6 @@ val TextMuted = Color(0xFF6C6C75)
 val LedScreenBg = Color(0xFF050507)
 val LedAmberGlow = Color(0xFFFF3636)
 val LedAmberDim = Color(0xFF3A0C0C)
+
+// Fondo profundo de paneles compartidos (selector DSP, carátulas): antes repetido como literal en varios componentes
+val PanelDeepBg = Color(0xFF0E0E12)
