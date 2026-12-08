@@ -48,7 +48,7 @@ class ExampleUnitTest {
         assertEquals(-8f, EQ_MIN_DB, 0.001f)
         assertEquals(8f, EQ_MAX_DB, 0.001f)
 
-        val expectedLabels = listOf("Plano", "Bajo", "Musicólogo", "Bachata", "Dembow", "Personalizado")
+        val expectedLabels = listOf("Plano", "Bajo", "Musicólogo", "Bachata", "Dembow", "Reguetón", "Merengue", "Salsa", "Urbano", "Noche", "Carro Full", "Personalizado")
         assertEquals(expectedLabels, EqPreset.entries.map { it.label })
 
         EqPreset.entries.forEach { preset ->
