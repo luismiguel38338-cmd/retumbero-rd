@@ -571,6 +571,11 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
         val protectSpeakers = s.speakerProtection
         val warnEnabled = s.dangerousLevelWarning
         val smoothGainSlew = if (s.smoothEqTransitions) 0.004 else 1.0
+        // La ruta de ganancia/volumen (preamp + fundidos) SIEMPRE va con rampa por muestra
+        // (~35 ms hasta asentarse), aunque «Cambios suaves» esté apagado: es la ruta que
+        // producía el «glitch» al subir el volumen rápido. Las mezclas de efectos siguen
+        // respetando el ajuste del usuario (smoothGainSlew).
+        val preampSlew = 0.002
 
         val frameBytes = channels * 2
         val frameCount = remaining / frameBytes
@@ -579,7 +584,7 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
         var blockPeakLinear = 0.0
 
         for (frame in 0 until frameCount) {
-            smoothedPreampLinear += (targetPreamp - smoothedPreampLinear) * smoothGainSlew
+            smoothedPreampLinear += (targetPreamp - smoothedPreampLinear) * preampSlew
             smoothedBassEngineMix += (targetBassEngineMix - smoothedBassEngineMix) * smoothGainSlew
             smoothedBassReverbMix += (targetBassReverbMix - smoothedBassReverbMix) * smoothGainSlew
             smoothedStereoExpanderMix += (targetStereoExpanderMix - smoothedStereoExpanderMix) * smoothGainSlew
@@ -855,11 +860,13 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
     }
 
     private fun applyProtectionLimiter(sample: Double, protect: Boolean, safeCap: Double): Double {
-        val ceiling = if (protect) min(0.94, safeCap) else safeCap
+        // Última etapa de la cadena: SIEMPRE limitador con rodilla suave (tanh) y techo
+        // máximo ≈ −1 dBFS (0.89). Antes, con la protección desactivada, el techo podía
+        // llegar a 1.0 (0 dBFS) con recorte duro: eso era el sonido «roto» a volumen alto.
+        val ceiling = min(if (protect) min(0.94, safeCap) else safeCap, 0.89)
         val knee = ceiling * 0.80
         val mag = abs(sample)
         if (mag <= knee) return sample
-        if (!protect) return sample.coerceIn(-ceiling, ceiling)
         val sign = if (sample >= 0.0) 1.0 else -1.0
         val excess = (mag - knee) / (ceiling - knee).coerceAtLeast(0.05)
         val compressed = knee + (ceiling - knee) * tanh(excess)
