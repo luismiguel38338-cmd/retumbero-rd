@@ -77,7 +77,9 @@ import androidx.compose.ui.unit.sp
 import com.example.audio.PlaybackUiState
 import com.example.model.Album
 import com.example.model.Artist
+import com.example.model.DuplicateGroup
 import com.example.model.GenreSummary
+import com.example.model.SortOption
 import com.example.model.Track
 import com.example.model.UserPlaylist
 import com.example.ui.components.AlbumArtImage
@@ -135,6 +137,12 @@ fun LibraryScreen(
     onDeletePlaylist: (String) -> Unit,
     onPlayPauseClick: () -> Unit,
     onOpenPlayer: () -> Unit,
+    sortOption: SortOption,
+    onSelectSortOption: (SortOption) -> Unit,
+    duplicateGroups: List<DuplicateGroup>,
+    hiddenDuplicatesCount: Int,
+    onHideDuplicates: () -> Unit,
+    onUnhideDuplicates: () -> Unit,
     onOpenVoiceSearch: () -> Unit,
     onOpenSortLibrary: () -> Unit,
     onOpenNewSongsScan: () -> Unit,
@@ -162,6 +170,9 @@ fun LibraryScreen(
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var pendingTrackForPlaylist by remember { mutableStateOf<Track?>(null) }
     var detailsTrack by remember { mutableStateOf<Track?>(null) }
+    var recentOnly by remember { mutableStateOf(false) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var showDuplicatesDialog by remember { mutableStateOf(false) }
 
     BackHandler(enabled = activeSection != null) {
         when {
@@ -367,12 +378,37 @@ fun LibraryScreen(
                         modifier = Modifier.weight(1f),
                     )
                     if (activeSection == LibraryHubSection.SONGS) {
-                        IconButton(onClick = onOpenSortLibrary) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Sort,
-                                contentDescription = "Ordenar canciones",
-                                tint = colors.textSecondary,
-                            )
+                        Box {
+                            IconButton(
+                                onClick = { sortMenuExpanded = true },
+                                modifier = Modifier.testTag("library_sort_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Sort,
+                                    contentDescription = "Ordenar canciones",
+                                    tint = colors.textSecondary,
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false },
+                                containerColor = colors.surfaceElevated,
+                            ) {
+                                SortOption.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (option == sortOption) "✓ ${option.label}" else option.label,
+                                                color = if (option == sortOption) colors.accentBright else Color.White,
+                                            )
+                                        },
+                                        onClick = {
+                                            sortMenuExpanded = false
+                                            onSelectSortOption(option)
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                     IconButton(onClick = onOpenToolsHub) {
@@ -387,31 +423,64 @@ fun LibraryScreen(
                 Box(modifier = Modifier.weight(1f)) {
                     when (activeSection) {
                         LibraryHubSection.SONGS -> {
-                            val listToShow = if (searchQuery.isNotBlank() || activeGenreFilter != "Todas") tracks else allTracks
-                            if (listToShow.isEmpty()) {
-                                EmptyLibraryBox("No hay canciones locales disponibles en el teléfono.")
-                            } else {
-                                LazyColumn(
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                            val baseList = if (searchQuery.isNotBlank() || activeGenreFilter != "Todas") tracks else allTracks
+                            val listToShow = if (recentOnly) baseList.filter { it.id in newTrackIds } else baseList
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    items(listToShow, key = { it.id }) { track ->
-                                        LibraryTrackRow(
-                                            track = track,
-                                            isActive = playbackState.currentTrack?.id == track.id,
-                                            isPlaying = playbackState.isPlaying,
-                                            isNew = track.id in newTrackIds,
-                                            isFavorite = track.id in favoriteIds,
-                                            onPlayClick = { onPlayTrack(track, listToShow) },
-                                            onPlayNext = { onPlayNextInQueue(track) },
-                                            onToggleFavorite = { onToggleFavorite(track.id) },
-                                            onAddToPlaylist = { pendingTrackForPlaylist = track },
-                                            onCropSong = { onOpenSongCutter(track.id) },
-                                            onMakeRingtone = { onOpenRingtoneMaker(track.id) },
-                                            onEditTrack = { onEditTrack(track.id) },
-                                            onShareTrack = { onShareTrack(track.id) },
-                                            onShowDetails = { detailsTrack = track },
-                                        )
+                                    LibraryFilterChip(
+                                        label = "Todas",
+                                        selected = !recentOnly,
+                                        onClick = { recentOnly = false },
+                                    )
+                                    LibraryFilterChip(
+                                        label = "Añadidas recientemente",
+                                        selected = recentOnly,
+                                        onClick = { recentOnly = true },
+                                    )
+                                    LibraryFilterChip(
+                                        label = "Duplicados (${duplicateGroups.size})",
+                                        selected = false,
+                                        onClick = { showDuplicatesDialog = true },
+                                    )
+                                }
+                                if (listToShow.isEmpty()) {
+                                    EmptyLibraryBox(
+                                        if (recentOnly) {
+                                            "No hay canciones añadidas en los últimos 7 días."
+                                        } else {
+                                            "No hay canciones locales disponibles en el teléfono."
+                                        }
+                                    )
+                                } else {
+                                    LazyColumn(
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        items(listToShow, key = { it.id }) { track ->
+                                            LibraryTrackRow(
+                                                track = track,
+                                                isActive = playbackState.currentTrack?.id == track.id,
+                                                isPlaying = playbackState.isPlaying,
+                                                isNew = track.id in newTrackIds,
+                                                isFavorite = track.id in favoriteIds,
+                                                onPlayClick = { onPlayTrack(track, listToShow) },
+                                                onPlayNext = { onPlayNextInQueue(track) },
+                                                onToggleFavorite = { onToggleFavorite(track.id) },
+                                                onAddToPlaylist = { pendingTrackForPlaylist = track },
+                                                onCropSong = { onOpenSongCutter(track.id) },
+                                                onMakeRingtone = { onOpenRingtoneMaker(track.id) },
+                                                onEditTrack = { onEditTrack(track.id) },
+                                                onShareTrack = { onShareTrack(track.id) },
+                                                onShowDetails = { detailsTrack = track },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -633,6 +702,80 @@ fun LibraryScreen(
         )
     }
 
+    if (showDuplicatesDialog) {
+        val extraCopies = duplicateGroups.sumOf { (it.tracks.size - 1).coerceAtLeast(0) }
+        AlertDialog(
+            onDismissRequest = { showDuplicatesDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Limpiar duplicados", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = "Se detectan por mismo título, artista y duración parecida. " +
+                            "Ocultar copias NO borra ningún archivo de tu teléfono: solo dejan de verse en la biblioteca.",
+                        color = colors.textSecondary,
+                        fontSize = 13.sp,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    if (duplicateGroups.isEmpty()) {
+                        Text("No se encontraron duplicados.", color = Color.White, fontSize = 14.sp)
+                    } else {
+                        duplicateGroups.forEach { group ->
+                            Text(
+                                text = "${group.displayTitle} — ${group.displayArtist} ×${group.tracks.size}",
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(vertical = 3.dp),
+                            )
+                        }
+                    }
+                    if (hiddenDuplicatesCount > 0) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Copias ocultas ahora mismo: $hiddenDuplicatesCount",
+                            color = colors.accentBright,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (duplicateGroups.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            onHideDuplicates()
+                            showDuplicatesDialog = false
+                        },
+                    ) {
+                        Text("Ocultar $extraCopies copias", color = colors.accentBright, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (hiddenDuplicatesCount > 0) {
+                        TextButton(
+                            onClick = {
+                                onUnhideDuplicates()
+                                showDuplicatesDialog = false
+                            },
+                        ) {
+                            Text("Restaurar ocultas", color = colors.accentBright)
+                        }
+                    }
+                    TextButton(onClick = { showDuplicatesDialog = false }) {
+                        Text("Cerrar", color = colors.textSecondary)
+                    }
+                }
+            },
+        )
+    }
+
     if (showCreatePlaylistDialog) {
         var newName by remember { mutableStateOf("") }
         AlertDialog(
@@ -733,6 +876,33 @@ fun LibraryScreen(
                     Text("Listo", color = colors.accentBright)
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun LibraryFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalRetumberoColors.current
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(if (selected) colors.accent else Color(0xFF17171C))
+            .border(1.dp, if (selected) colors.accentBright else Color(0xFF2A2A33), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
         )
     }
 }
