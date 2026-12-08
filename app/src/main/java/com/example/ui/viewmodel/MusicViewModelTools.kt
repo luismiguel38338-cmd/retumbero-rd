@@ -194,6 +194,78 @@ fun MusicViewModel.restoreBackupFromUri(context: Context, uri: Uri, onResult: (B
     }
 }
 
+// --- Limpiar duplicados (ocultar copias, NUNCA borrar archivos del teléfono) ---
+
+/**
+ * Oculta de la biblioteca todas las copias duplicadas: de cada grupo se conserva visible
+ * la copia de mayor tamaño (mejor calidad) y las demás quedan ocultas (restaurables).
+ */
+fun MusicViewModel.hideDuplicateCopies() {
+    val groups = duplicateGroups.value
+    if (groups.isEmpty()) return
+    val toHide = groups.flatMap { group ->
+        // findDuplicateGroups ya ordena cada grupo por tamaño descendente: la primera se queda
+        group.tracks.drop(1).map { it.id }
+    }.toSet()
+    if (toHide.isEmpty()) return
+    viewModelScope.launch {
+        container.preferencesRepository.saveHiddenDuplicateIds(hiddenDuplicateIds.value + toHide)
+    }
+    flashStereoMessage("DUPLICADOS OCULTOS: ${toHide.size}")
+}
+
+fun MusicViewModel.unhideDuplicates() {
+    viewModelScope.launch {
+        container.preferencesRepository.saveHiddenDuplicateIds(emptySet())
+    }
+    flashStereoMessage("DUPLICADOS VISIBLES DE NUEVO")
+}
+
+// --- Preset DSP portable (exportar / importar / compartir desde el ecualizador) ---
+
+fun MusicViewModel.buildDspPresetJson(onResult: (String?) -> Unit) {
+    viewModelScope.launch {
+        val jsonStr = withContext(Dispatchers.IO) {
+            runCatching { container.preferencesRepository.createDspPresetJson() }.getOrNull()
+        }
+        onResult(jsonStr)
+    }
+}
+
+fun MusicViewModel.exportDspPresetToUri(context: Context, uri: Uri, onResult: (Boolean) -> Unit) {
+    viewModelScope.launch {
+        val ok = withContext(Dispatchers.IO) {
+            runCatching {
+                val jsonStr = container.preferencesRepository.createDspPresetJson()
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(jsonStr.toByteArray(Charsets.UTF_8))
+                } ?: return@runCatching false
+                true
+            }.getOrDefault(false)
+        }
+        onResult(ok)
+    }
+}
+
+fun MusicViewModel.restoreDspPresetFromUri(context: Context, uri: Uri, onResult: (Boolean) -> Unit) {
+    viewModelScope.launch {
+        val raw = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()
+        }
+        val ok = if (!raw.isNullOrBlank()) {
+            container.preferencesRepository.restoreDspPresetJson(raw)
+        } else false
+        if (ok) {
+            updateEqualizer(container.preferencesRepository.equalizerStateFlow.first())
+            updateBassEngineState(container.preferencesRepository.bassEngineStateFlow.first())
+            updateEffects(container.preferencesRepository.soundEffectsFlow.first())
+        }
+        onResult(ok)
+    }
+}
+
 // --- Music Alarm ---
 
 fun MusicViewModel.canScheduleExactAlarms(): Boolean =
