@@ -12,6 +12,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import com.example.lyrics.LyricsContent
+import com.example.lyrics.LyricsLoader
 import com.example.model.Album
 import com.example.model.Artist
 import com.example.model.DuplicateGroup
@@ -494,6 +496,14 @@ class MediaStoreRepository(private val context: Context) {
         }
         return null
     }
+
+    /**
+     * Letra SINCRONIZADA de la pista para las letras animadas del reproductor
+     * (v1.4.0): archivo `.lrc` vecino o texto incrustado en formato LRC.
+     * Nunca lanza: sin letra local devuelve [LyricsContent.None].
+     */
+    suspend fun loadLyricsContent(track: Track, embeddedText: String?): LyricsContent =
+        LyricsLoader.load(context, track, embeddedText)
 
     fun groupAlbums(tracks: List<Track>): List<Album> {
         return tracks.groupBy { it.albumId to it.album }
