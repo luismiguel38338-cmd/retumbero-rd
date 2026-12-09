@@ -38,6 +38,7 @@ import com.example.model.ResumeProgressItem
 import com.example.model.ReverbType
 import com.example.model.SortOption
 import com.example.model.SoundEffectsState
+import com.example.lyrics.LyricsContent
 import com.example.model.StereoSourceMode
 import com.example.model.Track
 import com.example.model.TrackMetadataOverride
@@ -148,6 +149,19 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
 
     private val _currentLyrics = MutableStateFlow<String?>(null)
     val currentLyrics: StateFlow<String?> = _currentLyrics.asStateFlow()
+
+    /** Letra sincronizada (.lrc vecino o LRC incrustado) para las letras animadas (v1.4.0). */
+    private val _currentLyricsContent = MutableStateFlow<LyricsContent>(LyricsContent.None)
+    val currentLyricsContent: StateFlow<LyricsContent> = _currentLyricsContent.asStateFlow()
+
+    val lyricsTemplateKey: StateFlow<String> = prefs.lyricsTemplateFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "clasica")
+
+    val lyricsTextSizeStep: StateFlow<Int> = prefs.lyricsTextSizeFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 1)
+
+    val lyricsSyncOffsetMs: StateFlow<Long> = prefs.lyricsSyncOffsetMsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
 
     private val _eqState = MutableStateFlow(EqualizerState())
     val equalizerState: StateFlow<EqualizerState> = _eqState.asStateFlow()
@@ -356,6 +370,7 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
                     lastId = track.id
                     prefs.saveLastTrackId(track.id)
                     _currentLyrics.value = mediaStore.extractLyrics(track)
+                    _currentLyricsContent.value = mediaStore.loadLyricsContent(track, _currentLyrics.value)
                     val gain = replayGainCache.value[track.id] ?: 1.0f
                     audioProcessor.setTrackReplayGainLinear(gain)
                     applyAutomaticEqForTrack(track)
@@ -391,6 +406,18 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
 
     fun setAccentColor(accentColor: AppAccentColor) {
         viewModelScope.launch { prefs.setAccentColor(accentColor) }
+    }
+
+    fun setLyricsTemplate(key: String) {
+        viewModelScope.launch { prefs.setLyricsTemplate(key) }
+    }
+
+    fun setLyricsTextSizeStep(step: Int) {
+        viewModelScope.launch { prefs.setLyricsTextSize(step) }
+    }
+
+    fun setLyricsSyncOffsetMs(offsetMs: Long) {
+        viewModelScope.launch { prefs.setLyricsSyncOffsetMs(offsetMs) }
     }
 
     fun setCustomBackgroundUri(uri: String?) {
