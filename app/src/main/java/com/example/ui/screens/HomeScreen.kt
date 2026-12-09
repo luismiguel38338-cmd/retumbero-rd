@@ -123,6 +123,8 @@ fun HomeScreen(
     onNextClick: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onTrackClick: (Track) -> Unit,
+    onPlayAllInOrder: () -> Unit = {},
+    onPlayAllShuffled: () -> Unit = {},
     onOpenPlayer: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenCarMode: () -> Unit,
@@ -517,6 +519,33 @@ fun HomeScreen(
             }
 
             Spacer(modifier = Modifier.height(6.dp))
+
+            // Tu biblioteca en el Inicio (v1.3.1): acciones rápidas sobre TODA
+            // la música del teléfono sin salir de esta pantalla; la lista de
+            // abajo ya muestra las canciones (las recientes primero según la
+            // fuente elegida) y el contador vive junto al título de la sección.
+            if (tracks.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RetumbonPrimaryButton(
+                        text = "▶ Reproducir todo",
+                        onClick = onPlayAllInOrder,
+                        modifier = Modifier.weight(1f),
+                        testTag = "home_play_all_button",
+                    )
+                    RetumbonSecondaryButton(
+                        text = "🔀 Aleatorio",
+                        onClick = onPlayAllShuffled,
+                        modifier = Modifier.weight(1f),
+                        testTag = "home_shuffle_all_button",
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+            }
 
             // Section Title: Canciones en tu teléfono (Tutorial Step 1 highlight zone starts here)
             Column(
