@@ -164,6 +164,34 @@ enum class EqPreset(
             4f, 4.5f, 5f, 5.5f, 6f, 6f, 5.5f, 5f, 4.5f, 3.5f, 2.5f,
         ),
     ),
+
+    VOZ_CLARA(
+        label = "Voz Clara",
+        gainsDb = listOf(-3f, -2f, -1f, 1f, 3f, 5f, 6f, 5f, 3f, 1f),
+        proGains31Db = listOf(
+            -4f, -3.5f, -3f, -2.5f, -2f, -1.5f, -1f, -0.5f, 0f, 0.5f,
+            1f, 2f, 3f, 4f, 5f, 5.5f, 6f, 6f, 5.5f, 5f,
+            4.5f, 4f, 3.5f, 3f, 2.5f, 2f, 1.5f, 1f, 0.5f, 0f, 0f,
+        ),
+    ),
+    BOCINA_PEQUENA(
+        label = "Bocina Pequeña",
+        gainsDb = listOf(-6f, -4f, -2f, 0f, 2f, 3f, 3f, 2f, 0f, -2f),
+        proGains31Db = listOf(
+            -7f, -6f, -5f, -4f, -3f, -2f, -1f, 0f, 1f, 1.5f,
+            2f, 2.5f, 3f, 3f, 3f, 2.5f, 2.5f, 2f, 1.5f, 1f,
+            0.5f, 0f, -0.5f, -1f, -1.5f, -2f, -2f, -2f, -2f, -2f, -2f,
+        ),
+    ),
+    FIESTA(
+        label = "Fiesta",
+        gainsDb = listOf(7f, 6f, 4f, 2f, 0f, 1f, 3f, 5f, 6f, 5f),
+        proGains31Db = listOf(
+            6f, 7f, 7.5f, 7f, 6.5f, 6f, 5f, 4f, 3f, 2f,
+            1f, 0.5f, 0f, 0f, 0.5f, 1f, 1.5f, 2f, 2.5f, 3f,
+            3.5f, 4f, 4.5f, 5f, 5.5f, 6f, 6f, 5.5f, 5f, 4f, 3f,
+        ),
+    ),
     CUSTOM(
         label = "Personalizado",
         gainsDb = listOf(4f, 3f, 1.5f, 0f, -0.5f, -1f, 1f, 2.5f, 2f, 1.5f),
