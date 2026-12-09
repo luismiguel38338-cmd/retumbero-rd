@@ -73,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.imageLoader
 import com.example.R
 import com.example.auth.FirebaseConfig
 import com.example.auth.GoogleSignIn
@@ -132,6 +133,7 @@ fun SettingsScreen(
     onTogglePauseWired: (Boolean) -> Unit,
     onTogglePauseBluetooth: (Boolean) -> Unit,
     onToggleResumeOnLaunch: (Boolean) -> Unit,
+    onToggleShakeToChange: (Boolean) -> Unit = {},
     onExportBackup: (Context, Uri, (Boolean) -> Unit) -> Unit,
     onRestoreBackup: (Context, Uri, (Boolean) -> Unit) -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
@@ -147,6 +149,7 @@ fun SettingsScreen(
     var showResetConfirmDialog by remember { mutableStateOf(false) }
     var showTermsDialog by remember { mutableStateOf(false) }
     var backupStatus by remember { mutableStateOf<String?>(null) }
+    var coverCacheStatus by remember { mutableStateOf<String?>(null) }
 
     val context = LocalContext.current
     val firebaseConfigured = remember(context) { FirebaseConfig.isConfigured(context) }
@@ -678,6 +681,15 @@ fun SettingsScreen(
                 )
                 SettingsRowDivider()
 
+                SettingsRedSwitchRow(
+                    title = "Agitar para cambiar de canción",
+                    subtitle = "Agita el teléfono para pasar a la siguiente (solo mientras suena)",
+                    checked = settings.shakeToChangeEnabled,
+                    onCheckedChange = onToggleShakeToChange,
+                    testTag = "settings_shake_skip_switch",
+                )
+                SettingsRowDivider()
+
                 SettingsActionRow(
                     title = "Fundido del temporizador",
                     subtitle = "El volumen baja poco a poco durante los últimos ${settings.sleepFadeSeconds} s",
@@ -768,6 +780,63 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 58.dp)
+                        .testTag("settings_clear_cover_cache_button")
+                        .clickable {
+                            googleAuthScope.launch {
+                                val loader = context.imageLoader
+                                val beforeBytes = loader.diskCache?.size ?: 0L
+                                loader.memoryCache?.clear()
+                                loader.diskCache?.clear()
+                                val afterBytes = loader.diskCache?.size ?: 0L
+                                val freedBytes = (beforeBytes - afterBytes).coerceAtLeast(0L)
+                                coverCacheStatus = if (freedBytes > 0L) {
+                                    "Caché de portadas limpiada: se liberaron " +
+                                        String.format("%.1f", freedBytes / 1048576.0) + " MB."
+                                } else {
+                                    "Caché de portadas limpiada. Ya estaba casi vacía."
+                                }
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Limpiar caché de portadas",
+                            color = colors.textPrimary,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = "Borra las portadas guardadas (memoria y disco) para liberar espacio",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                    )
+                }
+                if (!coverCacheStatus.isNullOrBlank()) {
+                    Text(
+                        text = coverCacheStatus!!,
+                        color = colors.accentBright,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .testTag("settings_cover_cache_status"),
+                    )
+                }
+
+                SettingsRowDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -786,7 +855,7 @@ fun SettingsScreen(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Versión 1.3.0 · Solo música guardada en tu teléfono",
+                            text = "Versión 1.3.1 · Solo música guardada en tu teléfono",
                             color = colors.textSecondary,
                             fontSize = 12.sp,
                         )
