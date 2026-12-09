@@ -53,6 +53,7 @@ class PreferencesRepository(private val context: Context) {
         val CUSTOM_BACKGROUND_URI = stringPreferencesKey("custom_background_uri")
         val TUTORIAL_SEEN = booleanPreferencesKey("tutorial_seen")
         val TERMS_ACCEPTED = booleanPreferencesKey("terms_accepted")
+        val ACCOUNT_STEP_COMPLETED = booleanPreferencesKey("account_step_completed")
         val INITIAL_SETUP_COMPLETED = booleanPreferencesKey("initial_setup_completed")
 
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
@@ -179,6 +180,17 @@ class PreferencesRepository(private val context: Context) {
 
     val termsAcceptedFlow: Flow<Boolean> = context.retumberoDataStore.data.map { prefs ->
         prefs[Keys.TERMS_ACCEPTED] ?: false
+    }
+
+    /**
+     * Paso de Cuenta del primer inicio (v1.3.1). Si la clave propia no existe,
+     * se deriva de la configuración inicial: quien ya terminó el flujo antiguo
+     * (initial_setup_completed = true) se considera con el paso cumplido y NO
+     * vuelve a verlo; una instalación nueva lo ve una sola vez.
+     */
+    val accountStepCompletedFlow: Flow<Boolean> = context.retumberoDataStore.data.map { prefs ->
+        prefs[Keys.ACCOUNT_STEP_COMPLETED]
+            ?: (prefs[Keys.INITIAL_SETUP_COMPLETED] ?: false)
     }
 
     val initialSetupCompletedFlow: Flow<Boolean> = context.retumberoDataStore.data.map { prefs ->
@@ -461,6 +473,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setTermsAccepted(accepted: Boolean) {
         context.retumberoDataStore.edit { it[Keys.TERMS_ACCEPTED] = accepted }
+    }
+
+    suspend fun setAccountStepCompleted(completed: Boolean) {
+        context.retumberoDataStore.edit { it[Keys.ACCOUNT_STEP_COMPLETED] = completed }
     }
 
     suspend fun setInitialSetupCompleted(completed: Boolean) {
