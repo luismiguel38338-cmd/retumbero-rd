@@ -68,6 +68,7 @@ import com.example.audio.EXTRA_ALARM_RING
 import com.example.ui.components.ToolsHubSheet
 import com.example.ui.navigation.RetumberoRoute
 import com.example.ui.screens.AbRepeatScreen
+import com.example.ui.screens.AccountOnboardingScreen
 import com.example.ui.screens.AlarmRingingScreen
 import com.example.ui.screens.AndroidAutoScreen
 import com.example.ui.screens.AutoCoverArtScreen
@@ -285,6 +286,7 @@ class MainActivity : ComponentActivity() {
 private enum class StartupPhase {
     SPLASH,
     TERMS,
+    ACCOUNT,
     INITIAL_SETUP,
     TUTORIAL_ON_HOME,
     READY,
@@ -341,24 +343,34 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
         viewModel.syncSystemVolume()
     }
 
-    // Flujo de entrada RETUMBÓN RD:
-    // 1. Bienvenida (~1s) mientras carga la biblioteca detrás ->
+    // Flujo de entrada RETUMBÓN RD (v1.3.1):
+    // 1. Bienvenida con logo animado (~1,5 s, saltable) mientras carga la biblioteca detrás ->
     // 2. Términos y Condiciones (solo primera vez) ->
-    // 3. Panel Configura tu App (solo primera vez) ->
-    // 4. Biblioteca (y en inicios siguientes, Bienvenida -> Biblioteca directo)
+    // 3. Cuenta (solo primera vez: Google, crear cuenta o entrar; también sin cuenta) ->
+    // 4. Panel Configura tu App (solo primera vez) ->
+    // 5. Biblioteca (en inicios siguientes, Bienvenida -> Biblioteca directo)
     val termsAccepted by viewModel.termsAccepted.collectAsStateWithLifecycle()
+    val accountStepCompleted by viewModel.accountStepCompleted.collectAsStateWithLifecycle()
     val initialSetupCompleted by viewModel.initialSetupCompleted.collectAsStateWithLifecycle()
     var splashTimerFinished by remember { mutableStateOf(false) }
     var startupPhase by remember { mutableStateOf(StartupPhase.SPLASH) }
+    // true cuando el paso de Cuenta se abrió desde «Rehacer configuración inicial»:
+    // al terminar debe seguir a Configuración Inicial aunque el usuario ya la
+    // hubiera completado en su día.
+    var accountStepForRedoSetup by remember { mutableStateOf(false) }
     var tutorialStepIndex by remember { mutableIntStateOf(0) }
     val tutorialZoneBounds = remember { mutableStateMapOf<Int, Rect>() }
 
-    LaunchedEffect(splashTimerFinished, termsAccepted, initialSetupCompleted) {
+    LaunchedEffect(splashTimerFinished, termsAccepted, accountStepCompleted, initialSetupCompleted) {
         if (splashTimerFinished && startupPhase == StartupPhase.SPLASH) {
             val accepted = termsAccepted ?: return@LaunchedEffect
+            val accountDone = accountStepCompleted ?: return@LaunchedEffect
             val configured = initialSetupCompleted ?: return@LaunchedEffect
             startupPhase = when {
                 !accepted -> StartupPhase.TERMS
+                // Las instalaciones que ya terminaron el flujo antiguo traen
+                // accountStepCompleted derivado en true: nunca vuelven aquí.
+                !accountDone -> StartupPhase.ACCOUNT
                 !configured -> StartupPhase.INITIAL_SETUP
                 else -> StartupPhase.READY
             }
@@ -505,6 +517,18 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             onSeekTo = viewModel::seekTo,
                             onTrackClick = { track ->
                                 viewModel.playTrack(track, homeTracks)
+                            },
+                            onPlayAllInOrder = {
+                                if (allTracks.isNotEmpty()) {
+                                    viewModel.playTracksFromStart(allTracks)
+                                    navigateTopLevel(RetumberoRoute.Player)
+                                }
+                            },
+                            onPlayAllShuffled = {
+                                if (allTracks.isNotEmpty()) {
+                                    viewModel.playTracksFromStart(allTracks.shuffled())
+                                    navigateTopLevel(RetumberoRoute.Player)
+                                }
                             },
                             onOpenPlayer = { navigateTopLevel(RetumberoRoute.Player) },
                             onOpenSettings = { navigateTopLevel(RetumberoRoute.Settings) },
@@ -689,6 +713,11 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                                     viewModel.playTracksFromStart(list.shuffled())
                                 }
                             },
+                            onPlayAllInOrder = { list ->
+                                if (list.isNotEmpty()) {
+                                    viewModel.playTracksFromStart(list)
+                                }
+                            },
                             onPlayNextInQueue = viewModel::playNextInQueue,
                             onToggleFavorite = viewModel::toggleFavorite,
                             onCreatePlaylist = viewModel::createPlaylist,
@@ -767,6 +796,7 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             onTogglePauseWired = viewModel::setPauseOnWiredUnplug,
                             onTogglePauseBluetooth = viewModel::setPauseOnBluetoothDisconnect,
                             onToggleResumeOnLaunch = viewModel::setResumeOnLaunchEnabled,
+                            onToggleShakeToChange = viewModel::setShakeToChangeEnabled,
                             onExportBackup = viewModel::exportBackupToUri,
                             onRestoreBackup = viewModel::restoreBackupFromUri,
                             onToggleKeepScreenOn = viewModel::setKeepScreenOn,
@@ -776,7 +806,10 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                                 startupPhase = StartupPhase.TERMS
                             },
                             onRedoInitialSetup = {
-                                startupPhase = StartupPhase.INITIAL_SETUP
+                                // Rehacer la configuración pasa primero por el paso
+                                // de Cuenta (v1.3.1) y luego a Configuración Inicial.
+                                accountStepForRedoSetup = true
+                                startupPhase = StartupPhase.ACCOUNT
                             },
                             onNavigateTab = ::navigateTopLevel,
                         )
@@ -1449,7 +1482,27 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
             TermsConditionsScreen(
                 onAcceptAndContinue = {
                     viewModel.acceptTermsAndContinue()
-                    startupPhase = if (initialSetupCompleted == true) {
+                    startupPhase = when {
+                        initialSetupCompleted == true -> StartupPhase.READY
+                        accountStepCompleted == true -> StartupPhase.INITIAL_SETUP
+                        else -> StartupPhase.ACCOUNT
+                    }
+                },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = startupPhase == StartupPhase.ACCOUNT,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            AccountOnboardingScreen(
+                onAccountStepComplete = {
+                    viewModel.completeAccountStep()
+                    startupPhase = if (accountStepForRedoSetup) {
+                        accountStepForRedoSetup = false
+                        StartupPhase.INITIAL_SETUP
+                    } else if (initialSetupCompleted == true) {
                         StartupPhase.READY
                     } else {
                         StartupPhase.INITIAL_SETUP
