@@ -7,7 +7,6 @@ import androidx.media3.common.util.UnstableApi
 import com.example.model.AppSettings
 import com.example.model.BassEngineState
 import com.example.model.EQ_FREQUENCIES_HZ
-import com.example.model.EQ_PRO_FREQUENCIES_HZ
 import com.example.model.EQ_PRO_FREQUENCIES_HZ_DOUBLE
 import com.example.model.EqualizerState
 import com.example.model.LiveProcessorState
@@ -44,8 +43,17 @@ import kotlin.math.tanh
 @UnstableApi
 class RetumberoAudioProcessor : BaseAudioProcessor() {
 
-    private val bandFilters = Array(EQ_FREQUENCIES_HZ.size) { BiquadFilter() }
-    private val proBandFilters = Array(EQ_PRO_FREQUENCIES_HZ.size) { BiquadFilter() }
+    // Motor de ecualizador reconstruido en v1.3.1 (ver EqualizerEngine.kt):
+    // cascadas peaking RBJ con coeficientes en el hilo de audio, rampas de
+    // ganancia y compensación de headroom automática antes de la cascada.
+    private val eqEngine10 = EqualizerEngine(
+        frequenciesHz = EQ_FREQUENCIES_HZ.map { it.toDouble() }.toDoubleArray(),
+        q = 1.41421356, // Q de un ancho de banda de 1 octava
+    )
+    private val eqEngine31 = EqualizerEngine(
+        frequenciesHz = EQ_PRO_FREQUENCIES_HZ_DOUBLE,
+        q = 4.31847329, // Q de un ancho de banda de 1/3 de octava
+    )
     private val bassShelfFilter = BiquadFilter()
     private val subShelfFilter = BiquadFilter()
 
@@ -192,8 +200,8 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
         liveState = liveProcessor
         bassEngineState = bassEngine
         val smooth = settings.smoothEqTransitions
-        bandFilters.forEach { it.setSmoothTransitions(smooth) }
-        proBandFilters.forEach { it.setSmoothTransitions(smooth) }
+        eqEngine10.setSmoothTransitions(smooth)
+        eqEngine31.setSmoothTransitions(smooth)
         bassShelfFilter.setSmoothTransitions(smooth)
         subShelfFilter.setSmoothTransitions(smooth)
         bassEngineExtractBandPass.setSmoothTransitions(smooth)
@@ -252,8 +260,8 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
     }
 
     override fun onFlush() {
-        bandFilters.forEach { it.reset() }
-        proBandFilters.forEach { it.reset() }
+        eqEngine10.reset()
+        eqEngine31.reset()
         bassShelfFilter.reset()
         subShelfFilter.reset()
         bassEngineExtractBandPass.reset()
@@ -290,12 +298,16 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
         val live = liveState
         val bass = bassEngineState
         val masterActive = eq.enabled
-        val q10 = if (appSettings.highAudioQuality) 1.414 else 1.25
-        val q31 = 4.3
 
-        for (i in EQ_FREQUENCIES_HZ.indices) {
-            var gainDb = if (masterActive) eq.bandGainsDb.getOrElse(i) { 0f }.toDouble() else 0.0
-            if (masterActive && fx.retumbeMode) {
+        // Motor EQ v1.3.1: aquí SOLO se publican las ganancias destino (con los
+        // realces del Modo Retumbe ya sumados, como antes). Nada de coeficientes
+        // en este hilo: EqualizerEngine los calcula en el hilo de audio, por
+        // bloque y solo para las bandas que cambiaron. Antes, cada toque del
+        // deslizador recomputaba toda la cadena DSP de forma síncrona y los
+        // cambios del EQ llegaban tarde o se perdían.
+        val gains10 = DoubleArray(EQ_FREQUENCIES_HZ.size) { i ->
+            var gainDb = eq.bandGainsDb.getOrElse(i) { 0f }.toDouble()
+            if (fx.retumbeMode) {
                 gainDb += when (i) {
                     0 -> 4.0
                     1 -> 3.5
@@ -305,17 +317,13 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
                     else -> 0.0
                 }
             }
-            bandFilters[i].configurePeaking(
-                sampleRate = currentSampleRate,
-                centerFreqHz = EQ_FREQUENCIES_HZ[i].toDouble(),
-                q = q10,
-                gainDb = gainDb.coerceIn(-12.0, 12.0),
-            )
+            gainDb.coerceIn(-12.0, 12.0)
         }
+        eqEngine10.updateGains(gains10, enabled = masterActive && !eq.isProMode)
 
-        for (i in EQ_PRO_FREQUENCIES_HZ_DOUBLE.indices) {
-            var gainDb = if (masterActive && eq.isProMode) eq.proBandGainsDb.getOrElse(i) { 0f }.toDouble() else 0.0
-            if (masterActive && eq.isProMode && fx.retumbeMode) {
+        val gains31 = DoubleArray(EQ_PRO_FREQUENCIES_HZ_DOUBLE.size) { i ->
+            var gainDb = if (eq.isProMode) eq.proBandGainsDb.getOrElse(i) { 0f }.toDouble() else 0.0
+            if (eq.isProMode && fx.retumbeMode) {
                 gainDb += when {
                     i <= 6 -> 3.5
                     i in 7..10 -> 1.8
@@ -323,13 +331,9 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
                     else -> 0.0
                 }
             }
-            proBandFilters[i].configurePeaking(
-                sampleRate = currentSampleRate,
-                centerFreqHz = EQ_PRO_FREQUENCIES_HZ_DOUBLE[i],
-                q = q31,
-                gainDb = gainDb.coerceIn(-12.0, 12.0),
-            )
+            gainDb.coerceIn(-12.0, 12.0)
         }
+        eqEngine31.updateGains(gains31, enabled = masterActive && eq.isProMode)
 
         // Motor de Bajo (Corte 35–80 Hz, Ancho 0–100%)
         val sweepHz = bass.sweepHz.toDouble().coerceIn(35.0, 80.0)
@@ -458,27 +462,6 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
         }
     }
 
-    /**
-     * Calcula automáticamente la compensación de pre-amplificación anti-distorsión (dB negativos)
-     * cuando las bandas del ecualizador superan 0 dB para evitar saturación digital antes del limitador.
-     */
-    private fun computeAntiDistortionPreampLinear(eq: EqualizerState, masterActive: Boolean): Double {
-        if (!masterActive) return 1.0
-        val activeGains = if (eq.isProMode) eq.proBandGainsDb else eq.bandGainsDb
-        var maxPos = 0.0
-        var sumPos = 0.0
-        for (i in activeGains.indices) {
-            val g = activeGains[i].toDouble()
-            if (g > 0.0) {
-                if (g > maxPos) maxPos = g
-                sumPos += g
-            }
-        }
-        val avgAllPos = if (activeGains.isNotEmpty()) sumPos / activeGains.size else 0.0
-        val eqCompensationDb = -(maxPos * 0.22 + avgAllPos * 0.68).coerceIn(0.0, 9.0)
-        return 10.0.pow(eqCompensationDb / 20.0)
-    }
-
     override fun queueInput(inputBuffer: ByteBuffer) {
         val remaining = inputBuffer.remaining()
         if (remaining == 0) return
@@ -491,7 +474,6 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
         val live = liveState
         val channels = currentChannelCount
         val masterActive = eq.enabled
-        val useProFilters = masterActive && eq.isProMode
 
         val balance = if (masterActive) fx.balance.coerceIn(-1f, 1f) else 0f
         val leftGain = if (balance > 0f) (1f - balance).toDouble() else 1.0
@@ -526,7 +508,11 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
                 else -> 0.0
             }
         }
-        val autoPreampLinear = computeAntiDistortionPreampLinear(eq, masterActive)
+        // v1.3.1: la compensación de headroom del EQ vive DENTRO de EqualizerEngine
+        // (recorte previo a la cascada según el mayor realce local). La fórmula
+        // anterior vivía aquí y era demasiado débil: con varias bandas a +8 dB
+        // apenas recortaba 2–3 dB y el limitador final aplastaba la señal.
+        val autoPreampLinear = 1.0
         val evenGain = if (s.evenVolumeEnabled) currentTrackGainLinear else 1.0
         val safeCap = (s.safeVolumeLimitPercent.coerceIn(50, 100) / 100.0)
         val targetPreamp = 10.0.pow(ampDb / 20.0) * autoPreampLinear * fadeGain.toDouble() * evenGain * safeCap
@@ -581,6 +567,13 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
 
         val frameBytes = channels * 2
         val frameCount = remaining / frameBytes
+
+        // Motor EQ v1.3.1: rampas y coeficientes avanzan una vez por bloque en
+        // ESTE hilo (el de audio), también con el maestro apagado, para que el
+        // bypass se asiente y sea limpio en vez de quedar congelado.
+        eqEngine10.prepareBlock(currentSampleRate, frameCount)
+        eqEngine31.prepareBlock(currentSampleRate, frameCount)
+        val activeEqEngine = if (eq.isProMode) eqEngine31 else eqEngine10
         var blockDangerHits = 0
         var blockMinLimiterRatio = 1.0
         var blockPeakLinear = 0.0
@@ -596,11 +589,6 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
             smoothedRestorerMix += (targetRestorerMix - smoothedRestorerMix) * smoothGainSlew
 
             if (masterActive) {
-                if (useProFilters) {
-                    for (b in proBandFilters.indices) proBandFilters[b].stepRamp(true)
-                } else {
-                    for (b in bandFilters.indices) bandFilters[b].stepRamp(true)
-                }
                 bassShelfFilter.stepRamp(true)
                 subShelfFilter.stepRamp(true)
                 bassEngineExtractBandPass.stepRamp(true)
@@ -634,18 +622,10 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
                         r = bassEngineSweepShelf.processSample(1, r + subR)
                     }
 
-                    // 2) Ecualizador de 31 bandas ISO (20 Hz – 20 kHz, ±8 dB) o 10 bandas
-                    if (useProFilters) {
-                        for (b in proBandFilters.indices) {
-                            l = proBandFilters[b].processSample(0, l)
-                            r = proBandFilters[b].processSample(1, r)
-                        }
-                    } else {
-                        for (b in bandFilters.indices) {
-                            l = bandFilters[b].processSample(0, l)
-                            r = bandFilters[b].processSample(1, r)
-                        }
-                    }
+                    // 2) Ecualizador gráfico (motor v1.3.1): 31 bandas ISO
+                    // (20 Hz – 20 kHz, ±8 dB) o 10 bandas según el modo.
+                    l = activeEqEngine.processSample(0, l)
+                    r = activeEqEngine.processSample(1, r)
                     l = bassShelfFilter.processSample(0, l)
                     r = bassShelfFilter.processSample(1, r)
                     l = subShelfFilter.processSample(0, l)
@@ -705,6 +685,11 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
                         l *= compGain
                         r *= compGain
                     }
+                } else {
+                    // Maestro apagado: el motor EQ sigue procesando para que su
+                    // rampa de bypass baje suave y se asiente en bypass limpio.
+                    l = activeEqEngine.processSample(0, l)
+                    r = activeEqEngine.processSample(1, r)
                 }
 
                 var preLimitL = l * leftGain * smoothedPreampLinear
@@ -743,15 +728,8 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
                             val sub = synthesizeSubHarmonicBass(ch, sIn, smoothedBassEngineMix)
                             sIn = bassEngineSweepShelf.processSample(ch, sIn + sub)
                         }
-                        if (useProFilters) {
-                            for (b in proBandFilters.indices) {
-                                sIn = proBandFilters[b].processSample(ch, sIn)
-                            }
-                        } else {
-                            for (b in bandFilters.indices) {
-                                sIn = bandFilters[b].processSample(ch, sIn)
-                            }
-                        }
+                        // Ecualizador gráfico (motor v1.3.1)
+                        sIn = activeEqEngine.processSample(ch, sIn)
                         sIn = bassShelfFilter.processSample(ch, sIn)
                         sIn = subShelfFilter.processSample(ch, sIn)
                         if (smoothedTubeStripMix > 0.002) {
@@ -770,6 +748,9 @@ class RetumberoAudioProcessor : BaseAudioProcessor() {
                         if (smoothedStereoExpanderMix > 0.001 && ch < 2) {
                             sIn += stereoExpander.processSample(ch, sIn) * smoothedStereoExpanderMix
                         }
+                    } else {
+                        // Bypass en vivo del motor EQ también en la ruta multicanal
+                        sIn = activeEqEngine.processSample(ch, sIn)
                     }
                     val chGain = when (ch) {
                         0 -> leftGain
