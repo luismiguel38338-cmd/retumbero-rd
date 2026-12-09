@@ -39,10 +39,11 @@ import kotlin.math.sin
  *   bloque, y solo para las bandas cuya ganancia suavizada cambió > 0,02 dB.
  * - Ganancias interpoladas por bloque con rampa exponencial (~12 ms): cambios
  *   en vivo e inmediatos, sin chasquidos ni ruido de cremallera.
- * - Compensación de headroom automática ANTES de la cascada: recorte igual al
- *   mayor realce local (banda + 45 % de la vecina positiva más fuerte, porque
- *   los peaking vecinos se solapan), suavizado con la misma rampa. Trabaja
- *   junto al limitador final existente, que ahora solo actúa como seguro.
+ * - Compensación de headroom automática ANTES de la cascada: recorte parcial
+ *   (55 %) del mayor realce local (banda + 45 % de la vecina positiva más
+ *   fuerte, porque los peaking vecinos se solapan), suavizado con la misma
+ *   rampa. Parcial para que el realce se siga oyendo; trabaja junto al
+ *   limitador final existente, que actúa como seguro de picos.
  * - Bypass verdadero: al apagar, la ganancia de mezcla wet/dry baja a 0 con
  *   rampa y, una vez asentada, la señal pasa intacta (ni filtros ni recorte).
  *
@@ -145,6 +146,12 @@ class EqualizerEngine(
     /**
      * Peor realce local estimado: cada banda más el 45 % de su vecina positiva
      * más fuerte (los filtros de 1/3 de octava se solapan y se suman entre sí).
+     *
+     * La compensación es PARCIAL (55 % del peor realce): recortar el 100 %
+     * anulaba el realce de una sola banda (un tono en esa frecuencia salía
+     * igual que sin EQ) y el ecualizador «no se oía». Con el 55 % el realce
+     * se sigue oyendo claro y el limitador final absorbe los picos que queden,
+     * sin el aplastamiento del motor viejo (que apenas recortaba 2-3 dB).
      */
     private fun computeHeadroomDb(gains: DoubleArray): Double {
         var worst = 0.0
@@ -157,7 +164,7 @@ class EqualizerEngine(
             val local = g + 0.45 * max(neighbor, 0.0)
             if (local > worst) worst = local
         }
-        return worst.coerceIn(0.0, 14.0)
+        return (worst * 0.55).coerceIn(0.0, 14.0)
     }
 
     /** Peaking RBJ con la frecuencia de muestreo real; ganancia ~0 = identidad. */
