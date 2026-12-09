@@ -94,6 +94,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.PlaybackUiState
+import com.example.lyrics.LyricsBackgroundMode
 import com.example.lyrics.LyricsContent
 import com.example.lyrics.LyricsTemplate
 import com.example.model.RepeatModeState
@@ -136,9 +137,11 @@ fun PlayerScreen(
     currentLyrics: String?,
     lyricsContent: LyricsContent = LyricsContent.None,
     lyricsTemplateKey: String = "clasica",
+    lyricsBackgroundModeKey: String = "tema",
     lyricsTextSizeStep: Int = 1,
     lyricsSyncOffsetMs: Long = 0L,
     onLyricsTemplateChange: (String) -> Unit = {},
+    onLyricsBackgroundModeChange: (String) -> Unit = {},
     onLyricsTextSizeChange: (Int) -> Unit = {},
     onLyricsSyncOffsetChange: (Long) -> Unit = {},
     playlists: List<UserPlaylist>,
@@ -182,6 +185,7 @@ fun PlayerScreen(
     var showingLyricsPanel by remember { mutableStateOf(false) }
     var showLyricsPersonalize by remember { mutableStateOf(false) }
     val lyricsTemplate = LyricsTemplate.fromKey(lyricsTemplateKey)
+    val lyricsBackgroundMode = LyricsBackgroundMode.fromKey(lyricsBackgroundModeKey)
     var showAddPlaylistDialog by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
@@ -522,6 +526,7 @@ fun PlayerScreen(
                         content = lyricsContent,
                         positionMs = playbackState.positionMs,
                         template = lyricsTemplate,
+                        backgroundMode = lyricsBackgroundMode,
                         textSizeStep = lyricsTextSizeStep,
                         syncOffsetMs = lyricsSyncOffsetMs,
                         accentColor = colors.accent,
@@ -824,11 +829,13 @@ fun PlayerScreen(
     if (showLyricsPersonalize) {
         LyricsPersonalizeSheet(
             templateKey = lyricsTemplateKey,
+            backgroundModeKey = lyricsBackgroundModeKey,
             textSizeStep = lyricsTextSizeStep,
             syncOffsetMs = lyricsSyncOffsetMs,
             accentColor = colors.accent,
             accentBrightColor = colors.accentBright,
             onTemplateChange = onLyricsTemplateChange,
+            onBackgroundModeChange = onLyricsBackgroundModeChange,
             onTextSizeChange = onLyricsTextSizeChange,
             onSyncOffsetChange = onLyricsSyncOffsetChange,
             onDismiss = { showLyricsPersonalize = false },
