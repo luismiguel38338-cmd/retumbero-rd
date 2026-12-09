@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Fondo de ventana de arranque (v1.3.1): lo primero que pinta Android, antes
+  del primer fotograma de Compose. Fondo oscuro de la marca con el logo
+  centrado, para que el arranque en frío nunca muestre una pantalla negra
+  mientras la app y la biblioteca cargan por detrás.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="#0D0D0F" />
+    <item>
+        <bitmap
+            android:gravity="center"
+            android:src="@mipmap/ic_launcher" />
+    </item>
+</layer-list>
