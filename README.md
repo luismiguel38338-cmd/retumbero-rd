@@ -47,6 +47,12 @@ gradle testDebugUnitTest
 
 En GitHub Actions el proyecto compila mediante `./gradlew assembleDebug` y `./gradlew testDebugUnitTest` (`.github/workflows/build.yml`).
 
+## Mejoras de la versión 1.3.2
+
+- **Corrección del cierre al abrir («RETUMBÓN RD continúa fallando»):** el fondo de ventana de arranque estrenado en la v1.3.1 referenciaba el icono de la app (`@mipmap/ic_launcher`) como mapa de bits, pero en Android 8+ ese icono es adaptativo (un XML, no una imagen) y al inflar el fondo en teléfonos reales la app se cerraba al abrir, siempre. El logo del arranque es ahora un vector propio (`splash_logo.xml`: bocina con ondas en el rojo de la casa) y el fondo ya no toca ningún mipmap.
+- **Arranque más rápido:** el logo animado dura ~1,2 s (antes ~1,5 s) y sigue siendo saltable con un toque; nada de la ruta de entrada hace trabajo pesado ni de red antes de la primera pantalla.
+- **Blindaje del motor de sonido:** el ecualizador reconstruido acota el índice de canal antes de tocar su estado interno, para que ninguna salida multicanal rara pueda tumbar el hilo de audio.
+
 ## Mejoras de la versión 1.3.1
 
 - **La cuenta va al entrar, no escondida en Ajustes:** el primer inicio ahora es **Logo animado → Términos → Cuenta → Configuración Inicial → Biblioteca**. En el paso «Tu cuenta» el usuario nuevo puede **Continuar con Google**, **Crear cuenta** con correo y contraseña o **Ya tengo cuenta — Entrar**, con errores honestos en español bajo el formulario (correo inválido, contraseña de menos de 6, credenciales incorrectas, correo ya registrado). También puede **Continuar sin cuenta**: la app funciona igual y nadie queda atrapado sin servicios de Google o sin internet. El paso se muestra una sola vez (bandera propia guardada); quien ya había terminado el flujo anterior **no** vuelve a verlo. La tarjeta de Cuenta de Ajustes sigue como estaba.
