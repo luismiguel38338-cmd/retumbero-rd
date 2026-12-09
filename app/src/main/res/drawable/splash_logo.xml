@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Logo vectorial para el fondo de ventana de arranque (v1.3.2).
+
+  Sustituye al antiguo <bitmap android:src="@mipmap/ic_launcher"> de
+  splash_background.xml: en API 26+ ese mipmap es un ICONO ADAPTATIVO
+  (mipmap-anydpi-v26/ic_launcher.xml) y un <bitmap> no puede inflarlo como
+  mapa de bits; en teléfonos reales eso hacía fallar la app al abrir, cada
+  vez (diálogo «RETUMBÓN RD continúa fallando»). Un vector propio, sin
+  referencias a mipmap, se infla siempre sin riesgo.
+
+  Marca: bocina con ondas de sonido en el rojo de la casa (#E51919 /
+  #FF3636, RetumberoOrange / RetumberoOrangeBright de ui/theme/Color.kt),
+  sobre transparente (el fondo oscuro lo pone la forma del layer-list).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Bocina: caja + cono -->
+    <path
+        android:fillColor="#E51919"
+        android:pathData="M7,19 L15,19 L26,8 L26,40 L15,29 L7,29 Z" />
+    <!-- Ondas de sonido -->
+    <path
+        android:strokeColor="#FF3636"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M31.5,18.5 A8,8 0 0 1 31.5,29.5" />
+    <path
+        android:strokeColor="#FF3636"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M35.5,13.5 A15.5,15.5 0 0 1 35.5,34.5" />
+</vector>
