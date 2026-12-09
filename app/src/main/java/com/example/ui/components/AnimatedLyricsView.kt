@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.testTag
@@ -47,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.lyrics.LyricsBackgroundMode
 import com.example.lyrics.LyricsContent
 import com.example.lyrics.LyricsTemplate
 import com.example.ui.theme.LocalRetumberoColors
@@ -64,6 +67,7 @@ fun AnimatedLyricsView(
     content: LyricsContent,
     positionMs: Long,
     template: LyricsTemplate,
+    backgroundMode: LyricsBackgroundMode = LyricsBackgroundMode.TEMA,
     textSizeStep: Int,
     syncOffsetMs: Long,
     accentColor: Color,
@@ -73,15 +77,25 @@ fun AnimatedLyricsView(
 ) {
     val currentColor = template.currentColor ?: accentBrightColor
     val highlightColor = template.highlightColor ?: accentColor
+    // Sección «Fondo»: el fondo propio de la plantilla, negro puro, o
+    // transparente (deja ver el fondo del reproductor, foto incluida).
+    val backdrop = when (backgroundMode) {
+        LyricsBackgroundMode.TEMA -> template.background
+        LyricsBackgroundMode.NEGRO -> Color.Black
+        LyricsBackgroundMode.TRANSPARENTE -> Color.Transparent
+    }
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(24.dp))
-            .background(template.background)
+            .background(backdrop)
             .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
             .clickable(onClick = onPersonalizeClick)
             .testTag("player_lyrics_view"),
     ) {
+        if (template.rain) {
+            RainStreaks(modifier = Modifier.fillMaxSize())
+        }
         when (content) {
             is LyricsContent.Synced -> SyncedLyricsList(
                 lines = content.lines,
@@ -111,8 +125,8 @@ fun AnimatedLyricsView(
                     text = content.text,
                     color = currentColor,
                     fontFamily = template.fontFamily,
-                    fontSize = plainFontSize(textSizeStep),
-                    lineHeight = plainFontSize(textSizeStep) * 1.45f,
+                    fontSize = plainFontSize(textSizeStep, template.sizeScale),
+                    lineHeight = plainFontSize(textSizeStep, template.sizeScale) * 1.45f,
                 )
             }
 
@@ -273,7 +287,11 @@ private fun LyricLineItem(
     currentColor: Color,
     highlightColor: Color,
 ) {
-    val fontSize = if (isCurrent) currentFontSize(textSizeStep) else otherFontSize(textSizeStep)
+    val fontSize = if (isCurrent) {
+        currentFontSize(textSizeStep, template.sizeScale)
+    } else {
+        otherFontSize(textSizeStep, template.sizeScale)
+    }
     val glowShadow = if (template.glow && isCurrent) {
         Shadow(color = highlightColor, blurRadius = 18f)
     } else {
@@ -317,7 +335,12 @@ private fun LyricLineItem(
                 fontFamily = template.fontFamily,
                 fontSize = fontSize,
                 lineHeight = fontSize * 1.3f,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = when {
+                    isCurrent && template.heavyText -> FontWeight.ExtraBold
+                    isCurrent -> FontWeight.Bold
+                    template.heavyText -> FontWeight.Bold
+                    else -> FontWeight.Medium
+                },
                 style = TextStyle(shadow = glowShadow),
             )
         }
@@ -337,38 +360,79 @@ private fun LyricLineItem(
     }
 }
 
-private fun currentFontSize(step: Int): androidx.compose.ui.unit.TextUnit = when (step.coerceIn(0, 2)) {
-    0 -> 19.sp
-    2 -> 28.sp
-    else -> 23.sp
-}
+private fun currentFontSize(step: Int, scale: Float): androidx.compose.ui.unit.TextUnit =
+    when (step.coerceIn(0, 2)) {
+        0 -> 19.sp
+        2 -> 28.sp
+        else -> 23.sp
+    } * scale
 
-private fun otherFontSize(step: Int): androidx.compose.ui.unit.TextUnit = when (step.coerceIn(0, 2)) {
-    0 -> 14.sp
-    2 -> 19.sp
-    else -> 16.sp
-}
+private fun otherFontSize(step: Int, scale: Float): androidx.compose.ui.unit.TextUnit =
+    when (step.coerceIn(0, 2)) {
+        0 -> 14.sp
+        2 -> 19.sp
+        else -> 16.sp
+    } * scale
 
-private fun plainFontSize(step: Int): androidx.compose.ui.unit.TextUnit = when (step.coerceIn(0, 2)) {
-    0 -> 14.sp
-    2 -> 19.sp
-    else -> 16.sp
+private fun plainFontSize(step: Int, scale: Float): androidx.compose.ui.unit.TextUnit =
+    when (step.coerceIn(0, 2)) {
+        0 -> 14.sp
+        2 -> 19.sp
+        else -> 16.sp
+    } * scale
+
+/**
+ * Rayas de lluvia de la plantilla «Lluvia»: líneas verticales cortas y
+ * tenues en azul pálido, fijas (sin animación, para no gastar batería),
+ * generadas una sola vez con una semilla fija para que no salten entre
+ * recomposiciones.
+ */
+@Composable
+private fun RainStreaks(modifier: Modifier = Modifier) {
+    val streaks = remember {
+        val rnd = kotlin.random.Random(20261209)
+        List(46) {
+            floatArrayOf(
+                rnd.nextFloat(), // x (fracción del ancho)
+                rnd.nextFloat(), // y (fracción del alto)
+                0.05f + rnd.nextFloat() * 0.11f, // largo (fracción del alto)
+                0.06f + rnd.nextFloat() * 0.16f, // alfa
+            )
+        }
+    }
+    val streakColor = Color(0xFF9FC6DE)
+    Canvas(modifier = modifier) {
+        streaks.forEach { s ->
+            val x = s[0] * size.width
+            val y = s[1] * size.height
+            drawLine(
+                color = streakColor.copy(alpha = s[3]),
+                start = Offset(x, y),
+                end = Offset(x - size.height * 0.012f, y + s[2] * size.height),
+                strokeWidth = 1.4f,
+            )
+        }
+    }
 }
 
 /**
- * Hoja «Personalizar» de las letras (v1.4.0), al estilo del video: plantillas
- * de diseño con su vista previa, tamaño del texto en 3 pasos y ajuste de
- * sincronización en pasos de 0,5 s. Todo se guarda al momento en DataStore.
+ * Hoja «Personalizar» de las letras (v1.4.1), organizada como el panel del
+ * video de referencia, con sus cuatro secciones en el mismo orden:
+ * «Diseño» (las plantillas, con los nombres del video), «Fondo» (el fondo
+ * de la vista de letras), «Texto» (tamaño en 3 pasos) y «Sync» (ajuste de
+ * sincronización en pasos de 0,5 s). Todo se guarda al momento en DataStore.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LyricsPersonalizeSheet(
     templateKey: String,
+    backgroundModeKey: String = "tema",
     textSizeStep: Int,
     syncOffsetMs: Long,
     accentColor: Color,
     accentBrightColor: Color,
     onTemplateChange: (String) -> Unit,
+    onBackgroundModeChange: (String) -> Unit = {},
     onTextSizeChange: (Int) -> Unit,
     onSyncOffsetChange: (Long) -> Unit,
     onDismiss: () -> Unit,
@@ -397,16 +461,16 @@ fun LyricsPersonalizeSheet(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Diseño, texto y sincronización de la letra animada.",
+                text = "Diseño, fondo, texto y sincronización de la letra animada.",
                 color = colors.textSecondary,
                 fontSize = 13.sp,
             )
 
             Spacer(modifier = Modifier.height(18.dp))
             Text(
-                text = "DISEÑO",
+                text = "Diseño",
                 color = accentBrightColor,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -462,9 +526,48 @@ fun LyricsPersonalizeSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "TAMAÑO DEL TEXTO",
+                text = "Fondo",
                 color = accentBrightColor,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "«Del tema» usa el fondo de la plantilla. «Transparente» deja ver el fondo del reproductor (tu foto, si pusiste una).",
+                color = colors.textSecondary,
+                fontSize = 12.5.sp,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                LyricsBackgroundMode.entries.forEach { mode ->
+                    val selected = mode.key == backgroundModeKey
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (selected) accentColor else colors.surfaceElevated)
+                            .clickable { onBackgroundModeChange(mode.key) }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = mode.label,
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+            Text(
+                text = "Texto",
+                color = accentBrightColor,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -495,9 +598,9 @@ fun LyricsPersonalizeSheet(
 
             Spacer(modifier = Modifier.height(20.dp))
             Text(
-                text = "SINCRONIZACIÓN",
+                text = "Sync",
                 color = accentBrightColor,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(modifier = Modifier.height(4.dp))
