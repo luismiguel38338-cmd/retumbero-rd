@@ -6,7 +6,11 @@
   mientras la app y la biblioteca cargan por detrás.
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="#0D0D0F" />
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#0D0D0F" />
+        </shape>
+    </item>
     <item>
         <bitmap
             android:gravity="center"
