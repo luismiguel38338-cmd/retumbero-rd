@@ -202,14 +202,18 @@ class EqualizerEngine(
      */
     fun processSample(channel: Int, input: Double): Double {
         if (mixGain <= 0.0005 && smoothedPreampDb == 0.0) return input
+        // Defensa (v1.3.2): el llamante ya limita los canales a 8 en
+        // onConfigure, pero un índice fuera de rango aquí tumbaría el hilo de
+        // audio; se acota al último canal con estado en vez de lanzar.
+        val ch = channel.coerceIn(0, z1[0].lastIndex)
         val dry = input * preampLinear
         var wet = dry
         for (b in 0 until bandCount) {
             val c = coeffs[b]
             if (c[0] == 1.0 && c[1] == 0.0 && c[2] == 0.0 && c[3] == 0.0 && c[4] == 0.0) continue
-            val out = c[0] * wet + z1[b][channel]
-            z1[b][channel] = c[1] * wet - c[3] * out + z2[b][channel]
-            z2[b][channel] = c[2] * wet - c[4] * out
+            val out = c[0] * wet + z1[b][ch]
+            z1[b][ch] = c[1] * wet - c[3] * out + z2[b][ch]
+            z2[b][ch] = c[2] * wet - c[4] * out
             wet = out
         }
         return if (mixGain >= 0.9995) wet else dry + (wet - dry) * mixGain
