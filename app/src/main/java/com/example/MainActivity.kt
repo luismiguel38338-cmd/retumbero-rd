@@ -412,6 +412,7 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
     val currentLyrics by viewModel.currentLyrics.collectAsStateWithLifecycle()
     val currentLyricsContent by viewModel.currentLyricsContent.collectAsStateWithLifecycle()
     val lyricsTemplateKey by viewModel.lyricsTemplateKey.collectAsStateWithLifecycle()
+    val lyricsBackgroundModeKey by viewModel.lyricsBackgroundModeKey.collectAsStateWithLifecycle()
     val lyricsTextSizeStep by viewModel.lyricsTextSizeStep.collectAsStateWithLifecycle()
     val lyricsSyncOffsetMs by viewModel.lyricsSyncOffsetMs.collectAsStateWithLifecycle()
     val audioSessionId by viewModel.audioSessionIdFlow.collectAsStateWithLifecycle()
@@ -566,9 +567,11 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             currentLyrics = currentLyrics,
                             lyricsContent = currentLyricsContent,
                             lyricsTemplateKey = lyricsTemplateKey,
+                            lyricsBackgroundModeKey = lyricsBackgroundModeKey,
                             lyricsTextSizeStep = lyricsTextSizeStep,
                             lyricsSyncOffsetMs = lyricsSyncOffsetMs,
                             onLyricsTemplateChange = viewModel::setLyricsTemplate,
+                            onLyricsBackgroundModeChange = viewModel::setLyricsBackgroundMode,
                             onLyricsTextSizeChange = viewModel::setLyricsTextSizeStep,
                             onLyricsSyncOffsetChange = viewModel::setLyricsSyncOffsetMs,
                             playlists = playlists,
