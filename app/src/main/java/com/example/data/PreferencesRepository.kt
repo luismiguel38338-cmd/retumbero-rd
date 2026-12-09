@@ -51,6 +51,10 @@ class PreferencesRepository(private val context: Context) {
     private object Keys {
         val APP_ACCENT_COLOR = stringPreferencesKey("app_accent_color")
         val CUSTOM_BACKGROUND_URI = stringPreferencesKey("custom_background_uri")
+        val LYRICS_TEMPLATE = stringPreferencesKey("lyrics_template")
+        val LYRICS_BACKGROUND_MODE = stringPreferencesKey("lyrics_background_mode")
+        val LYRICS_TEXT_SIZE = intPreferencesKey("lyrics_text_size")
+        val LYRICS_SYNC_OFFSET_MS = longPreferencesKey("lyrics_sync_offset_ms")
         val TUTORIAL_SEEN = booleanPreferencesKey("tutorial_seen")
         val TERMS_ACCEPTED = booleanPreferencesKey("terms_accepted")
         val ACCOUNT_STEP_COMPLETED = booleanPreferencesKey("account_step_completed")
@@ -172,6 +176,26 @@ class PreferencesRepository(private val context: Context) {
     /** URI persistente de la imagen de fondo; null significa fondo negro puro. */
     val customBackgroundUriFlow: Flow<String?> = context.retumberoDataStore.data.map { prefs ->
         prefs[Keys.CUSTOM_BACKGROUND_URI]?.takeIf { it.isNotBlank() }
+    }
+
+    /** Plantilla visual de las letras animadas del reproductor (v1.4.0); clave de LyricsTemplate. */
+    val lyricsTemplateFlow: Flow<String> = context.retumberoDataStore.data.map { prefs ->
+        prefs[Keys.LYRICS_TEMPLATE] ?: "clasica"
+    }
+
+    /** Fondo de la vista de letras (v1.4.1); clave de LyricsBackgroundMode. */
+    val lyricsBackgroundModeFlow: Flow<String> = context.retumberoDataStore.data.map { prefs ->
+        prefs[Keys.LYRICS_BACKGROUND_MODE] ?: "tema"
+    }
+
+    /** Tamaño del texto de las letras: 0 = pequeño, 1 = mediano, 2 = grande. */
+    val lyricsTextSizeFlow: Flow<Int> = context.retumberoDataStore.data.map { prefs ->
+        (prefs[Keys.LYRICS_TEXT_SIZE] ?: 1).coerceIn(0, 2)
+    }
+
+    /** Ajuste global de sincronización de las letras, en ms (pasos de 500 desde la hoja Personalizar). */
+    val lyricsSyncOffsetMsFlow: Flow<Long> = context.retumberoDataStore.data.map { prefs ->
+        (prefs[Keys.LYRICS_SYNC_OFFSET_MS] ?: 0L).coerceIn(-30_000L, 30_000L)
     }
 
     val tutorialSeenFlow: Flow<Boolean> = context.retumberoDataStore.data.map { prefs ->
@@ -458,6 +482,22 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setAccentColor(accentColor: AppAccentColor) {
         context.retumberoDataStore.edit { it[Keys.APP_ACCENT_COLOR] = accentColor.key }
+    }
+
+    suspend fun setLyricsTemplate(key: String) {
+        context.retumberoDataStore.edit { it[Keys.LYRICS_TEMPLATE] = key }
+    }
+
+    suspend fun setLyricsBackgroundMode(key: String) {
+        context.retumberoDataStore.edit { it[Keys.LYRICS_BACKGROUND_MODE] = key }
+    }
+
+    suspend fun setLyricsTextSize(step: Int) {
+        context.retumberoDataStore.edit { it[Keys.LYRICS_TEXT_SIZE] = step.coerceIn(0, 2) }
+    }
+
+    suspend fun setLyricsSyncOffsetMs(offsetMs: Long) {
+        context.retumberoDataStore.edit { it[Keys.LYRICS_SYNC_OFFSET_MS] = offsetMs.coerceIn(-30_000L, 30_000L) }
     }
 
     suspend fun setCustomBackgroundUri(uri: String?) {
