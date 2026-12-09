@@ -58,6 +58,7 @@ Actualización visual y de experiencia sobre las mismas pantallas de siempre (si
 - **Transiciones suaves entre canciones:** al saltar a la siguiente o anterior con los botones, la canción sale y entra con un fundido corto (aprox. 300–500 ms); también hay fundido al empezar a reproducir y al pausar. El fundido cruzado configurado sigue mandando en el avance automático, igual que antes.
 - **Widget de pantalla de inicio:** el widget (grande 4×2 y compacto 4×1) muestra la canción y el artista con botones de anterior, reproducir/pausar y siguiente, y ahora refleja el color de acento elegido en la marca y en el botón de reproducción.
 - **Tres presets nuevos del ecualizador:** «Voz Clara», «Bocina Pequeña» y «Fiesta», dentro de la especificación de ±8 dB en las 10 y las 31 bandas. Ya son 15 presets en total.
+- **Inicio de sesión opcional con Google:** en Ajustes → Cuenta puedes entrar con tu cuenta de Google; la app funciona igual sin cuenta.
 - Sin cambios en el motor de sonido: se mantienen los valores DSP aprobados (motor de bajo, corte de 45 Hz, ancho 50 %, EQ ISO de 31 bandas ±8 dB, reverb/expansor y limitador de −1 dB).
 
 ## Mejoras de la versión 1.2.0
