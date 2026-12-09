@@ -14,6 +14,8 @@ import com.example.R
 import com.example.RetumberoApp
 import com.example.audio.RetumberoPlaybackService
 import com.example.model.Track
+import com.example.ui.theme.AppAccentColor
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,6 +44,10 @@ object RetumberoWidgetUpdater {
     ) {
         scope.launch {
             val app = context.applicationContext as? RetumberoApp
+            // El widget refleja el color de acento elegido en Ajustes (v1.3.0).
+            val accentBrightArgb = runCatching {
+                app?.container?.preferencesRepository?.accentColorFlow?.first()?.accentBright?.toArgb()
+            }.getOrNull() ?: AppAccentColor.ROJO_LM.accentBright.toArgb()
             val coverBmp = if (track != null && app != null) {
                 runCatching {
                     val bytes = app.container.mediaStoreRepository.extractArtworkBytes(track)
@@ -54,7 +60,7 @@ object RetumberoWidgetUpdater {
                 ComponentName(context, RetumberoLargeWidgetProvider::class.java)
             )
             if (largeIds.isNotEmpty()) {
-                val views = buildLargeViews(context, track, isPlaying, retumbeActive, coverBmp)
+                val views = buildLargeViews(context, track, isPlaying, retumbeActive, coverBmp, accentBrightArgb)
                 manager.updateAppWidget(largeIds, views)
             }
 
@@ -62,7 +68,7 @@ object RetumberoWidgetUpdater {
                 ComponentName(context, RetumberoCompactWidgetProvider::class.java)
             )
             if (compactIds.isNotEmpty()) {
-                val views = buildCompactViews(context, track, isPlaying, coverBmp)
+                val views = buildCompactViews(context, track, isPlaying, coverBmp, accentBrightArgb)
                 manager.updateAppWidget(compactIds, views)
             }
         }
@@ -74,10 +80,13 @@ object RetumberoWidgetUpdater {
         isPlaying: Boolean,
         retumbeActive: Boolean,
         coverBitmap: Bitmap?,
+        accentBrightArgb: Int = AppAccentColor.ROJO_LM.accentBright.toArgb(),
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_retumbero_large)
         views.setTextViewText(R.id.widget_title, track?.title ?: "RETUMBERO RD")
         views.setTextViewText(R.id.widget_artist, track?.artist ?: "Música en tu teléfono")
+        views.setTextColor(R.id.widget_brand, accentBrightArgb)
+        views.setInt(R.id.widget_btn_play_pause, "setColorFilter", accentBrightArgb)
         views.setTextViewText(
             R.id.widget_btn_retumbe,
             if (retumbeActive) "RETUMBE ON" else "RETUMBE",
@@ -86,6 +95,7 @@ object RetumberoWidgetUpdater {
             R.id.widget_btn_play_pause,
             if (isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
         )
+        views.setInt(R.id.widget_btn_play_pause, "setColorFilter", accentBrightArgb)
         if (coverBitmap != null) {
             views.setImageViewBitmap(R.id.widget_cover, coverBitmap)
         } else {
@@ -105,6 +115,7 @@ object RetumberoWidgetUpdater {
         track: Track?,
         isPlaying: Boolean,
         coverBitmap: Bitmap?,
+        accentBrightArgb: Int = AppAccentColor.ROJO_LM.accentBright.toArgb(),
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_retumbero_compact)
         views.setTextViewText(R.id.widget_title, track?.title ?: "RETUMBERO RD")
