@@ -1,12 +1,15 @@
 package com.example.ui.screens
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,15 +19,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,17 +67,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AppSettings
+import com.example.ui.components.AppPanelCard
+import com.example.ui.components.AppSectionHeader
 import com.example.ui.components.BottomNavTab
+import com.example.ui.components.CustomBackgroundBackdrop
+import com.example.ui.components.RetumbonAnimatedPill
+import com.example.ui.components.RetumbonSecondaryButton
 import com.example.ui.components.RetumberoBottomBar
 import com.example.ui.components.formatSleepRemaining
 import com.example.ui.navigation.RetumberoRoute
 import com.example.ui.theme.LocalRetumberoColors
+import com.example.ui.theme.AppAccentColor
 import com.example.ui.theme.SpaceGroteskFamily
 
 /**
  * Pantalla 7 (PDF pág. 9): AJUSTES.
- * Tarjeta principal con interruptores rojos (SIN temas, SIN selectores de color,
- * SIN icono ni texto de versión al pie de pantalla):
+ * Secciones Cuenta, Apariencia, Reproducción, Copia de seguridad y Acerca de.
+ * La apariencia (v1.3.0) permite elegir el color de acento y un fondo con
+ * oscurecimiento; por defecto se conserva el Rojo LM histórico:
  * 1. Motor de bajo activado
  * 2. Protección de bocinas
  * 3. Límite de volumen seguro 90%
@@ -79,6 +101,10 @@ import com.example.ui.theme.SpaceGroteskFamily
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    accentColor: AppAccentColor = AppAccentColor.ROJO_LM,
+    customBackgroundUri: String? = null,
+    onAccentColorChange: (AppAccentColor) -> Unit = {},
+    onCustomBackgroundChange: (String?) -> Unit = {},
     bassEngineEnabled: Boolean,
     sleepRemainingSec: Int,
     onToggleBassEngine: (Boolean) -> Unit,
@@ -128,14 +154,31 @@ fun SettingsScreen(
             }
         }
     }
+    val backgroundPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            } catch (_: SecurityException) {
+                // Si el proveedor no concede permiso persistente, Coil fallará al
+                // cargar y el fondo volverá al negro sin romper la pantalla.
+            }
+            onCustomBackgroundChange(uri.toString())
+        }
+    }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .windowInsetsPadding(WindowInsets.statusBars),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        CustomBackgroundBackdrop(backgroundUri = customBackgroundUri)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 620.dp)
@@ -147,19 +190,189 @@ fun SettingsScreen(
         ) {
             Spacer(modifier = Modifier.height(16.dp))
 
-            Text(
-                text = "AJUSTES",
-                color = Color.White,
-                fontFamily = SpaceGroteskFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 21.sp,
-                letterSpacing = 1.sp,
-                textAlign = TextAlign.Center,
+            AppSectionHeader(
+                title = "AJUSTES",
+                subtitle = "Cuenta, apariencia, reproducción y seguridad",
+                icon = Icons.Rounded.Settings,
             )
 
             Spacer(modifier = Modifier.height(18.dp))
 
             val cardShape = RoundedCornerShape(18.dp)
+
+            AppSectionHeader(
+                title = "Cuenta",
+                subtitle = "Términos y configuración inicial de tu app",
+                icon = Icons.Rounded.AccountCircle,
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Opciones legales y de bienvenida inicial solicitadas en el flujo de Ajustes
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(Color(0xFF121216))
+                    .border(1.dp, Color(0xFF24242C), cardShape),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 54.dp)
+                        .testTag("settings_view_terms_button")
+                        .clickable { showTermsDialog = true }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Ver los términos",
+                        color = colors.textPrimary,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                    )
+                }
+                SettingsRowDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 54.dp)
+                        .testTag("settings_redo_initial_setup_button")
+                        .clickable(onClick = onRedoInitialSetup)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Rehacer configuración inicial",
+                        color = colors.textPrimary,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+
+            AppSectionHeader(
+                title = "Apariencia",
+                subtitle = "Color de la aplicación y fondo personalizado",
+                icon = Icons.Rounded.Palette,
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            AppPanelCard {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Color de la aplicación",
+                        color = colors.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "Cambia botones, controles y estados activos en toda la app.",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    AppAccentColor.entries.chunked(3).forEach { accentRow ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            accentRow.forEach { accent ->
+                                RetumbonAnimatedPill(
+                                    modifier = Modifier.weight(1f),
+                                    selected = accentColor == accent,
+                                    onClick = { onAccentColorChange(accent) },
+                                    testTag = "settings_accent_${accent.key}",
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clip(CircleShape)
+                                                .background(accent.accent)
+                                                .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = accent.label,
+                                            color = if (accentColor == accent) Color.White else colors.textPrimary,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    HorizontalDivider(color = colors.border.copy(alpha = 0.6f))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Fondo personalizado",
+                        color = colors.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = if (customBackgroundUri.isNullOrBlank()) {
+                            "Fondo negro puro. Elige una imagen de tu galería si quieres personalizarlo."
+                        } else {
+                            "Imagen activa con oscurecimiento para que el texto se siga leyendo bien."
+                        },
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RetumbonSecondaryButton(
+                            text = "Elegir imagen",
+                            icon = Icons.Rounded.Image,
+                            modifier = Modifier.weight(1f),
+                            onClick = { backgroundPickerLauncher.launch(arrayOf("image/*")) },
+                            testTag = "settings_custom_background_pick",
+                        )
+                        if (!customBackgroundUri.isNullOrBlank()) {
+                            RetumbonSecondaryButton(
+                                text = "Quitar fondo",
+                                modifier = Modifier.weight(1f),
+                                onClick = { onCustomBackgroundChange(null) },
+                                testTag = "settings_custom_background_remove",
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            AppSectionHeader(
+                title = "Reproducción",
+                subtitle = "Sonido, seguridad y temporizador",
+                icon = Icons.Rounded.PlayCircle,
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -252,45 +465,9 @@ fun SettingsScreen(
                     onCheckedChange = onToggleKeepScreenOn,
                     testTag = "settings_keep_screen_switch",
                 )
-                SettingsRowDivider()
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 58.dp)
-                        .testTag("settings_reset_button")
-                        .clickable { showResetConfirmDialog = true }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Restablecer ajustes",
-                        color = colors.textPrimary,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = colors.textSecondary,
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(18.dp))
-
-            Text(
-                text = "REPRODUCCIÓN Y COPIA",
-                color = colors.textSecondary,
-                fontFamily = SpaceGroteskFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.5.sp,
-                letterSpacing = 1.sp,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             Column(
                 modifier = Modifier
@@ -332,8 +509,25 @@ fun SettingsScreen(
                     testTag = "settings_sleep_fade_button",
                     onClick = { showSleepFadeDialog = true },
                 )
-                SettingsRowDivider()
+            }
 
+            Spacer(modifier = Modifier.height(18.dp))
+
+            AppSectionHeader(
+                title = "Copia de seguridad",
+                subtitle = "Guarda o restaura tus ajustes y presets DSP",
+                icon = Icons.Rounded.Backup,
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(Color(0xFF121216))
+                    .border(1.dp, Color(0xFF24242C), cardShape),
+            ) {
                 SettingsActionRow(
                     title = "Exportar copia de seguridad",
                     subtitle = "Todos tus ajustes y presets DSP en un archivo JSON",
@@ -363,27 +557,28 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Opciones legales y de bienvenida inicial solicitadas en el flujo de Ajustes
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(cardShape)
-                    .background(Color(0xFF121216))
-                    .border(1.dp, Color(0xFF24242C), cardShape),
-            ) {
+            AppSectionHeader(
+                title = "Acerca de",
+                subtitle = "Información y restablecimiento de la app",
+                icon = Icons.Rounded.Info,
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            AppPanelCard {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 54.dp)
-                        .testTag("settings_view_terms_button")
-                        .clickable { showTermsDialog = true }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .heightIn(min = 58.dp)
+                        .testTag("settings_reset_button")
+                        .clickable { showResetConfirmDialog = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Ver los términos",
+                        text = "Restablecer ajustes",
                         color = colors.textPrimary,
-                        fontSize = 14.5.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
                     )
@@ -393,38 +588,45 @@ fun SettingsScreen(
                         tint = colors.textSecondary,
                     )
                 }
+
                 SettingsRowDivider()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 54.dp)
-                        .testTag("settings_redo_initial_setup_button")
-                        .clickable(onClick = onRedoInitialSetup)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "Rehacer configuración inicial",
-                        color = colors.textPrimary,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f),
-                    )
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        imageVector = Icons.Rounded.Info,
                         contentDescription = null,
-                        tint = colors.textSecondary,
+                        tint = colors.accentBright,
+                        modifier = Modifier.size(20.dp),
                     )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Retumbón RD",
+                            color = colors.textPrimary,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Versión 1.3.0 · Solo música guardada en tu teléfono",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
         }
 
-        RetumberoBottomBar(
-            currentTab = BottomNavTab.SETTINGS,
-            onTabSelected = onNavigateTab,
-        )
+            RetumberoBottomBar(
+                currentTab = BottomNavTab.SETTINGS,
+                onTabSelected = onNavigateTab,
+            )
+        }
     }
 
     if (showCrossfadeDialog) {

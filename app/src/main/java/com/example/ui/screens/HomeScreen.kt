@@ -49,15 +49,17 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -67,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -86,6 +89,10 @@ import com.example.model.StereoSourceMode
 import com.example.model.Track
 import com.example.ui.components.AlbumArtImage
 import com.example.ui.components.CarStereoPanel
+import com.example.ui.components.CustomBackgroundBackdrop
+import com.example.ui.components.RetumbonAnimatedPill
+import com.example.ui.components.RetumbonPrimaryButton
+import com.example.ui.components.RetumbonSecondaryButton
 import com.example.ui.components.formatDurationMs
 import com.example.ui.components.formatSleepRemaining
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -94,6 +101,7 @@ import com.example.ui.theme.SpaceGroteskFamily
 
 @Composable
 fun HomeScreen(
+    customBackgroundUri: String? = null,
     playbackState: PlaybackUiState,
     tracks: List<Track>,
     equalizerState: EqualizerState,
@@ -149,21 +157,29 @@ fun HomeScreen(
         (playbackState.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF171313),
-                        colors.background,
-                        colors.background,
-                    )
+    Box(modifier = modifier.fillMaxSize()) {
+        CustomBackgroundBackdrop(backgroundUri = customBackgroundUri)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (customBackgroundUri.isNullOrBlank()) {
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0xFF171313),
+                                    colors.background,
+                                    colors.background,
+                                )
+                            )
+                        )
+                    } else {
+                        Modifier
+                    }
                 )
-            )
-            .windowInsetsPadding(WindowInsets.statusBars),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+                .windowInsetsPadding(WindowInsets.statusBars),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 620.dp)
@@ -344,6 +360,16 @@ fun HomeScreen(
             }
 
             // Main Transport Buttons (Previous, Play/Pause, Next)
+            val homePlayInteraction = remember { MutableInteractionSource() }
+            val homePlayPressed by homePlayInteraction.collectIsPressedAsState()
+            val homePlayScale by animateFloatAsState(
+                targetValue = if (homePlayPressed) 0.93f else 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+                label = "homePlayPressScale",
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -370,6 +396,10 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .size(64.dp)
+                        .graphicsLayer {
+                            scaleX = homePlayScale
+                            scaleY = homePlayScale
+                        }
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(
@@ -377,7 +407,11 @@ fun HomeScreen(
                             )
                         )
                         .testTag("home_btn_play_pause")
-                        .clickable(onClick = onPlayPauseClick),
+                        .clickable(
+                            interactionSource = homePlayInteraction,
+                            indication = null,
+                            onClick = onPlayPauseClick,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -557,30 +591,17 @@ fun HomeScreen(
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             if (!hasAudioPermission) {
-                                Button(
+                                RetumbonPrimaryButton(
+                                    text = "Permitir audio del teléfono",
+                                    icon = Icons.Rounded.LockOpen,
                                     onClick = onRequestAudioPermission,
-                                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
-                                ) {
-                                    Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Permitir audio del teléfono", fontWeight = FontWeight.Bold)
-                                }
+                                )
                             } else {
-                                OutlinedButton(
+                                RetumbonSecondaryButton(
+                                    text = "Abrir audio del teléfono / USB",
+                                    icon = Icons.Rounded.FolderOpen,
                                     onClick = { audioFilePicker.launch(arrayOf("audio/*")) },
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.FolderOpen,
-                                        contentDescription = null,
-                                        tint = colors.accent,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Abrir audio del teléfono / USB",
-                                        color = colors.textPrimary,
-                                    )
-                                }
+                                )
                             }
                         }
                     }
@@ -604,6 +625,7 @@ fun HomeScreen(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -668,33 +690,25 @@ private fun HomeQuickToolChip(
     testTag: String,
 ) {
     val colors = LocalRetumberoColors.current
-    val shape = RoundedCornerShape(50)
-    Row(
-        modifier = Modifier
-            .clip(shape)
-            .background(if (highlighted) colors.accent else colors.surfaceElevated)
-            .border(
-                1.dp,
-                if (highlighted) colors.accentBright else colors.accent.copy(alpha = 0.4f),
-                shape,
-            )
-            .testTag(testTag)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    RetumbonAnimatedPill(
+        selected = highlighted,
+        onClick = onClick,
+        testTag = testTag,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (highlighted) Color.White else colors.accentBright,
-            modifier = Modifier.size(15.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = label,
-            color = if (highlighted) Color.White else colors.textPrimary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (highlighted) Color.White else colors.accentBright,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                color = if (highlighted) Color.White else colors.textPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }

@@ -42,6 +42,7 @@ import com.example.ui.components.BottomNavTab
 import com.example.ui.components.DspCompactMiniPlayer
 import com.example.ui.components.DspRackSwitcher
 import com.example.ui.components.DspRackTab
+import com.example.ui.components.RetumbonAnimatedPill
 import com.example.ui.components.RetumberoBottomBar
 import com.example.ui.components.RotaryKnob
 import com.example.ui.navigation.RetumberoRoute
@@ -108,23 +109,12 @@ fun BassEngineScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Pastilla «MOTOR DE BAJO ACTIVO» (tocar para activar o desactivar)
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .clip(pillShape)
-                    .background(
-                        if (effectiveActive) colors.accent.copy(alpha = 0.14f) else Color(0xFF141418)
-                    )
-                    .border(
-                        width = 1.2.dp,
-                        color = if (effectiveActive) colors.accentBright.copy(alpha = 0.78f) else Color(0xFF34343E),
-                        shape = pillShape,
-                    )
-                    .testTag("bass_engine_pill_toggle")
-                    .clickable { onToggleEnabled(!bassState.enabled) }
-                    .padding(horizontal = 20.dp, vertical = 9.dp),
-                contentAlignment = Alignment.Center,
+            // Pastilla «MOTOR DE BAJO ACTIVO» (tocar para activar o desactivar):
+            // pastilla compartida con escala elástica y degradado animado.
+            RetumbonAnimatedPill(
+                selected = effectiveActive,
+                onClick = { onToggleEnabled(!bassState.enabled) },
+                testTag = "bass_engine_pill_toggle",
             ) {
                 val pillText = when {
                     !eqMasterEnabled -> "EQ GENERAL APAGADO (ORIGINAL)"
@@ -133,7 +123,7 @@ fun BassEngineScreen(
                 }
                 Text(
                     text = pillText,
-                    color = if (effectiveActive) Color(0xFFFF6D6D) else colors.textMuted,
+                    color = if (effectiveActive) Color.White else colors.textMuted,
                     fontFamily = JetBrainsMonoFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.5.sp,

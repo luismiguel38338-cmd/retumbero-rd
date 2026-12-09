@@ -48,8 +48,6 @@ import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -83,6 +81,11 @@ import com.example.model.SortOption
 import com.example.model.Track
 import com.example.model.UserPlaylist
 import com.example.ui.components.AlbumArtImage
+import com.example.ui.components.CustomBackgroundBackdrop
+import com.example.ui.components.RetumbonAnimatedCard
+import com.example.ui.components.RetumbonAnimatedPill
+import com.example.ui.components.RetumbonPrimaryButton
+import com.example.ui.components.RetumbonSecondaryButton
 import com.example.ui.components.BottomNavTab
 import com.example.ui.components.MiniEqualizerBars
 import com.example.ui.components.RetumberoBottomBar
@@ -109,6 +112,7 @@ private enum class LibraryHubSection {
  */
 @Composable
 fun LibraryScreen(
+    customBackgroundUri: String? = null,
     focusSearchOnStart: Boolean,
     searchQuery: String,
     activeGenreFilter: String,
@@ -183,14 +187,18 @@ fun LibraryScreen(
         }
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .windowInsetsPadding(WindowInsets.statusBars)
             .testTag("library_screen"),
-        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        CustomBackgroundBackdrop(backgroundUri = customBackgroundUri)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -217,14 +225,23 @@ fun LibraryScreen(
                         )
                     }
 
-                    Text(
-                        text = "Biblioteca",
-                        color = Color.White,
-                        fontFamily = SpaceGroteskFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 24.sp,
+                    Column(
                         modifier = Modifier.align(Alignment.Center),
-                    )
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "Biblioteca",
+                            color = Color.White,
+                            fontFamily = SpaceGroteskFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 24.sp,
+                        )
+                        Text(
+                            text = "Tu música en este teléfono",
+                            color = colors.textSecondary,
+                            fontSize = 11.5.sp,
+                        )
+                    }
 
                     IconButton(
                         onClick = onOpenToolsHub,
@@ -264,14 +281,11 @@ fun LibraryScreen(
                             fontSize = 13.sp,
                         )
                         Spacer(modifier = Modifier.height(12.dp))
-                        Button(
+                        RetumbonPrimaryButton(
+                            text = "Permitir música",
                             onClick = onRequestAudioPermission,
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.testTag("library_grant_permission_btn"),
-                        ) {
-                            Text("Permitir música", color = Color.White, fontWeight = FontWeight.Bold)
-                        }
+                            testTag = "library_grant_permission_btn",
+                        )
                     }
                 }
 
@@ -643,22 +657,16 @@ fun LibraryScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     item {
-                                        Button(
+                                        RetumbonSecondaryButton(
+                                            text = "Crear nueva lista",
+                                            icon = Icons.Rounded.Add,
                                             onClick = {
                                                 pendingTrackForPlaylist = null
                                                 showCreatePlaylistDialog = true
                                             },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = colors.accent.copy(alpha = 0.22f),
-                                                contentColor = colors.accentBright,
-                                            ),
-                                            shape = RoundedCornerShape(14.dp),
-                                            modifier = Modifier.fillMaxWidth().testTag("library_new_playlist_button"),
-                                        ) {
-                                            Icon(Icons.Rounded.Add, null)
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Crear nueva lista", fontWeight = FontWeight.Bold)
-                                        }
+                                            modifier = Modifier.fillMaxWidth(),
+                                            testTag = "library_new_playlist_button",
+                                        )
                                     }
                                     item {
                                         PlaylistRowCard(
@@ -696,10 +704,11 @@ fun LibraryScreen(
         }
 
         // Barra inferior fija con 5 pestañas: INICIO · MI MÚSICA · BUSCAR · DSP · AJUSTES
-        RetumberoBottomBar(
-            currentTab = BottomNavTab.LIBRARY,
-            onTabSelected = onNavigateTab,
-        )
+            RetumberoBottomBar(
+                currentTab = BottomNavTab.LIBRARY,
+                onTabSelected = onNavigateTab,
+            )
+        }
     }
 
     if (showDuplicatesDialog) {
@@ -886,16 +895,9 @@ private fun LibraryFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val colors = LocalRetumberoColors.current
-    val shape = RoundedCornerShape(50)
-    Box(
-        modifier = Modifier
-            .clip(shape)
-            .background(if (selected) colors.accent else Color(0xFF17171C))
-            .border(1.dp, if (selected) colors.accentBright else Color(0xFF2A2A33), shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center,
+    RetumbonAnimatedPill(
+        selected = selected,
+        onClick = onClick,
     ) {
         Text(
             text = label,
@@ -917,20 +919,17 @@ private fun LibraryHubCard(
     highlighted: Boolean = false,
 ) {
     val colors = LocalRetumberoColors.current
-    val shape = RoundedCornerShape(18.dp)
-    val borderColor = if (highlighted) Color(0xFF6B1515) else Color(0xFF1F1F24)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(Color(0xFF121215))
-            .border(1.dp, borderColor, shape)
-            .clickable(onClick = onClick)
-            .testTag(testTag)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    RetumbonAnimatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        testTag = testTag,
     ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
         Box(
             modifier = Modifier
                 .size(44.dp)
@@ -961,6 +960,7 @@ private fun LibraryHubCard(
                 color = colors.textSecondary,
                 fontSize = 12.5.sp,
             )
+        }
         }
     }
 }
@@ -1163,15 +1163,11 @@ private fun SubTrackDrillList(
                 Text(subtitle, color = colors.textSecondary, fontSize = 12.sp)
             }
             if (tracks.isNotEmpty()) {
-                Button(
+                RetumbonPrimaryButton(
+                    text = "Tocar",
+                    icon = Icons.Rounded.PlayArrow,
                     onClick = onPlayAll,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
-                    shape = RoundedCornerShape(50),
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Tocar", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
+                )
             }
         }
         LazyColumn(

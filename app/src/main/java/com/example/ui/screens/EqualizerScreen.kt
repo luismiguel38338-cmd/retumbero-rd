@@ -40,7 +40,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +67,7 @@ import com.example.ui.components.BottomNavTab
 import com.example.ui.components.DspCompactMiniPlayer
 import com.example.ui.components.DspRackSwitcher
 import com.example.ui.components.DspRackTab
+import com.example.ui.components.RetumbonAnimatedPill
 import com.example.ui.components.RetumberoBottomBar
 import com.example.ui.components.VerticalEqSlider
 import com.example.ui.navigation.RetumberoRoute
@@ -216,27 +216,10 @@ fun EqualizerScreen(
             ) {
                 items(EqPreset.entries) { preset ->
                     val selected = eqState.preset == preset
-                    val pillShape = RoundedCornerShape(12.dp)
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 38.dp)
-                            .clip(pillShape)
-                            .background(
-                                if (selected) {
-                                    Brush.horizontalGradient(listOf(colors.accentBright, colors.accent))
-                                } else {
-                                    Brush.horizontalGradient(listOf(Color(0xFF121216), Color(0xFF121216)))
-                                }
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (selected) colors.accentBright else Color(0xFF282832),
-                                shape = pillShape,
-                            )
-                            .testTag("eq_preset_${preset.name}")
-                            .clickable { onSelectPreset(preset) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
+                    RetumbonAnimatedPill(
+                        selected = selected,
+                        onClick = { onSelectPreset(preset) },
+                        testTag = "eq_preset_${preset.name}",
                     ) {
                         Text(
                             text = preset.label,
@@ -255,13 +238,13 @@ fun EqualizerScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(
+                RetumbonAnimatedPill(
                     onClick = { exportPresetLauncher.launch("retumbon-preset-dsp.json") },
-                    modifier = Modifier.testTag("eq_export_preset_button"),
+                    testTag = "eq_export_preset_button",
                 ) {
                     Text("Exportar preset", color = colors.accentBright, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 }
-                TextButton(
+                RetumbonAnimatedPill(
                     onClick = {
                         onBuildDspPresetJson { presetJson ->
                             if (!presetJson.isNullOrBlank()) {
@@ -276,13 +259,13 @@ fun EqualizerScreen(
                             }
                         }
                     },
-                    modifier = Modifier.testTag("eq_share_preset_button"),
+                    testTag = "eq_share_preset_button",
                 ) {
                     Text("Compartir", color = colors.accentBright, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 }
-                TextButton(
+                RetumbonAnimatedPill(
                     onClick = { importPresetLauncher.launch(arrayOf("application/json", "text/plain")) },
-                    modifier = Modifier.testTag("eq_import_preset_button"),
+                    testTag = "eq_import_preset_button",
                 ) {
                     Text("Importar preset", color = colors.accentBright, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -471,32 +454,30 @@ private fun EqQuickActionChip(
     testTag: String,
 ) {
     val colors = LocalRetumberoColors.current
-    val shape = RoundedCornerShape(10.dp)
-    Row(
-        modifier = modifier
-            .clip(shape)
-            .background(Color(0xFF121216))
-            .border(1.dp, Color(0xFF24242C), shape)
-            .testTag(testTag)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+    RetumbonAnimatedPill(
+        modifier = modifier,
+        onClick = onClick,
+        testTag = testTag,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = colors.accentBright,
-            modifier = Modifier.size(13.dp),
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = label,
-            color = colors.textPrimary,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.accentBright,
+                modifier = Modifier.size(13.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = label,
+                color = colors.textPrimary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

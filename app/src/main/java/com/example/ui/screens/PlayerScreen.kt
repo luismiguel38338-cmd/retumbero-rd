@@ -61,6 +61,12 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -76,6 +82,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -94,6 +101,9 @@ import com.example.model.RepeatModeState
 import com.example.model.SleepTimerOption
 import com.example.model.UserPlaylist
 import com.example.ui.components.AlbumArtImage
+import com.example.ui.components.AppPanelCard
+import com.example.ui.components.CustomBackgroundBackdrop
+import com.example.ui.components.RetumbonSecondaryButton
 import com.example.ui.components.formatSleepRemaining
 import com.example.ui.components.BottomNavTab
 import com.example.ui.components.RetumberoBottomBar
@@ -117,6 +127,7 @@ import com.example.ui.theme.SpaceGroteskFamily
  */
 @Composable
 fun PlayerScreen(
+    customBackgroundUri: String? = null,
     playbackState: PlaybackUiState,
     playbackErrorMessage: String?,
     isFavorite: Boolean,
@@ -174,22 +185,33 @@ fun PlayerScreen(
         (playbackState.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF0A0A0C),
-                        Color.Black,
-                        Color.Black,
-                    )
-                )
-            )
-            .windowInsetsPadding(WindowInsets.statusBars)
             .testTag("player_screen"),
-        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        CustomBackgroundBackdrop(backgroundUri = customBackgroundUri)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (customBackgroundUri.isNullOrBlank()) {
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0xFF0A0A0C),
+                                    Color.Black,
+                                    Color.Black,
+                                )
+                            )
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+                .windowInsetsPadding(WindowInsets.statusBars),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -447,18 +469,36 @@ fun PlayerScreen(
                 }
             }
 
-            // Portada grande cuadrada o letra local al tocar
+            // Portada grande cuadrada o letra local al tocar. Al reproducir crece
+            // un poco y su sombra se hace más presente; al pausar se relaja.
+            val artworkScale by animateFloatAsState(
+                targetValue = if (playbackState.isPlaying) 1f else 0.965f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessLow,
+                ),
+                label = "playerArtworkScale",
+            )
+            val artworkShadow by animateDpAsState(
+                targetValue = if (playbackState.isPlaying) 30.dp else 18.dp,
+                animationSpec = spring(stiffness = Spring.StiffnessLow),
+                label = "playerArtworkShadow",
+            )
             Box(
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .widthIn(max = 320.dp)
-                    .fillMaxWidth(0.86f)
+                    .widthIn(max = 344.dp)
+                    .fillMaxWidth(0.92f)
                     .aspectRatio(1f)
+                    .graphicsLayer {
+                        scaleX = artworkScale
+                        scaleY = artworkScale
+                    }
                     .shadow(
-                        elevation = 24.dp,
-                        shape = RoundedCornerShape(18.dp),
+                        elevation = artworkShadow,
+                        shape = RoundedCornerShape(24.dp),
                         ambientColor = Color.Black,
-                        spotColor = colors.accent.copy(alpha = 0.25f),
+                        spotColor = colors.accent.copy(alpha = 0.30f),
                     )
                     .clickable(enabled = showLyricsSetting) {
                         showingLyricsPanel = !showingLyricsPanel
@@ -468,9 +508,9 @@ fun PlayerScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(24.dp))
                             .background(Color(0xFF121215))
-                            .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                            .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
                             .padding(16.dp),
                     ) {
                         Column(
@@ -498,7 +538,7 @@ fun PlayerScreen(
                     AlbumArtImage(
                         artUri = track?.albumArtUri,
                         contentDescription = "Portada de ${track?.title ?: "canción"}",
-                        cornerRadius = 18.dp,
+                        cornerRadius = 24.dp,
                         iconSize = 80.dp,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -520,7 +560,7 @@ fun PlayerScreen(
                         color = Color.White,
                         fontFamily = SpaceGroteskFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 21.sp,
+                        fontSize = 23.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
@@ -528,8 +568,8 @@ fun PlayerScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = track?.artist ?: "Toca Mi Música para reproducir del teléfono",
-                        color = colors.textSecondary,
-                        fontSize = 14.5.sp,
+                        color = colors.textPrimary.copy(alpha = 0.78f),
+                        fontSize = 15.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
@@ -627,13 +667,35 @@ fun PlayerScreen(
                     )
                 }
 
+                val playInteraction = remember { MutableInteractionSource() }
+                val playPressed by playInteraction.collectIsPressedAsState()
+                val playScale by animateFloatAsState(
+                    targetValue = if (playPressed) 0.92f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                    label = "playerPlayPressScale",
+                )
                 Box(
                     modifier = Modifier
-                        .size(66.dp)
+                        .size(68.dp)
+                        .graphicsLayer {
+                            scaleX = playScale
+                            scaleY = playScale
+                        }
                         .clip(CircleShape)
-                        .background(colors.accent)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(colors.accentBright, colors.accent, colors.accentDeep)
+                            )
+                        )
                         .testTag("player_btn_play_pause")
-                        .clickable(onClick = onPlayPauseClick),
+                        .clickable(
+                            interactionSource = playInteraction,
+                            indication = null,
+                            onClick = onPlayPauseClick,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     // Transformación moderna: el icono se transforma (fundido + escala), no se corta.
@@ -711,13 +773,48 @@ fun PlayerScreen(
                     modifier = Modifier.weight(1f),
                 )
             }
+
+            // Controles de la canción agrupados en una sola tarjeta.
+            AppPanelCard(modifier = Modifier.padding(bottom = 14.dp)) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RetumbonSecondaryButton(
+                        text = "Velocidad y tono",
+                        icon = Icons.Rounded.Speed,
+                        onClick = { showSpeedDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "player_card_speed_pitch",
+                    )
+                    RetumbonSecondaryButton(
+                        text = "Compartir canción",
+                        icon = Icons.Rounded.Share,
+                        onClick = { onNavigateShareTrack(track?.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "player_card_share",
+                    )
+                    RetumbonSecondaryButton(
+                        text = if (playbackState.sleepTimerRemainingSec > 0 || playbackState.sleepTimerEndOfTrack) {
+                            "Temporizador activo"
+                        } else {
+                            "Temporizador"
+                        },
+                        icon = Icons.Rounded.Timer,
+                        onClick = { showSleepDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "player_card_sleep_timer",
+                    )
+                }
+            }
         }
 
         // Barra fija inferior con 5 pestañas: INICIO · MI MÚSICA · BUSCAR · DSP · AJUSTES
-        RetumberoBottomBar(
-            currentTab = BottomNavTab.HOME,
-            onTabSelected = onNavigateTab,
-        )
+            RetumberoBottomBar(
+                currentTab = BottomNavTab.HOME,
+                onTabSelected = onNavigateTab,
+            )
+        }
     }
 
     if (showSpeedDialog) {
@@ -902,35 +999,11 @@ private fun PlayerDspShortcutButton(
     testTag: String,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalRetumberoColors.current
-    val shape = RoundedCornerShape(50)
-    Row(
-        modifier = modifier
-            .height(48.dp)
-            .clip(shape)
-            .background(Color(0xFF141418))
-            .border(1.dp, Color(0xFF282830), shape)
-            .clickable(onClick = onClick)
-            .testTag(testTag)
-            .padding(horizontal = 14.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = colors.accentBright,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = label,
-            color = Color.White,
-            fontFamily = SpaceGroteskFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.5.sp,
-            letterSpacing = 0.6.sp,
-            maxLines = 1,
-        )
-    }
+    RetumbonSecondaryButton(
+        text = label,
+        icon = icon,
+        onClick = onClick,
+        modifier = modifier.height(48.dp),
+        testTag = testTag,
+    )
 }

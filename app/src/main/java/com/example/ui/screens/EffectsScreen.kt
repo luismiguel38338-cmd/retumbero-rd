@@ -43,6 +43,7 @@ import com.example.ui.components.BottomNavTab
 import com.example.ui.components.DspCompactMiniPlayer
 import com.example.ui.components.DspRackSwitcher
 import com.example.ui.components.DspRackTab
+import com.example.ui.components.RetumbonAnimatedPill
 import com.example.ui.components.RetumberoBottomBar
 import com.example.ui.components.RotaryKnob
 import com.example.ui.navigation.RetumberoRoute
@@ -107,44 +108,42 @@ fun EffectsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .testTag("effects_back_dsp_rack")
-                        .clickable(onClick = onBackToDspRack)
-                        .padding(vertical = 6.dp, horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                RetumbonAnimatedPill(
+                    onClick = onBackToDspRack,
+                    testTag = "effects_back_dsp_rack",
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Volver a DSP Rack",
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "DSP RACK",
-                        color = colors.textPrimary,
-                        fontFamily = JetBrainsMonoFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        letterSpacing = 0.8.sp,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Volver a DSP Rack",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "DSP RACK",
+                            color = colors.textPrimary,
+                            fontFamily = JetBrainsMonoFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            letterSpacing = 0.8.sp,
+                        )
+                    }
                 }
 
-                Text(
-                    text = "SALIDA",
-                    color = colors.accentBright,
-                    fontFamily = JetBrainsMonoFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.5.sp,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .testTag("effects_output_button")
-                        .clickable(onClick = onOpenOutputRoute)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                )
+                RetumbonAnimatedPill(
+                    onClick = onOpenOutputRoute,
+                    testTag = "effects_output_button",
+                ) {
+                    Text(
+                        text = "SALIDA",
+                        color = colors.accentBright,
+                        fontFamily = JetBrainsMonoFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        letterSpacing = 1.sp,
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
