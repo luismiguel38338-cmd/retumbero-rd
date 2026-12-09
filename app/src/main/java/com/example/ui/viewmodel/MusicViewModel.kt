@@ -43,6 +43,7 @@ import com.example.model.Track
 import com.example.model.TrackMetadataOverride
 import com.example.model.UserPlaylist
 import com.example.model.VoiceRecordingItem
+import com.example.ui.theme.AppAccentColor
 import com.example.model.interpolate10To31
 import com.example.widget.RetumberoWidgetUpdater
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +67,12 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
     private val playback = container.playbackController
     private val effectsManager = container.audioEffectsManager
     private val audioProcessor = container.audioProcessor
+
+    val accentColor: StateFlow<AppAccentColor> = prefs.accentColorFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppAccentColor.ROJO_LM)
+
+    val customBackgroundUri: StateFlow<String?> = prefs.customBackgroundUriFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val tutorialSeen: StateFlow<Boolean?> = prefs.tutorialSeenFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -377,6 +384,14 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
             active = playbackState.value.isPlaying && _settings.value.shakeToChangeEnabled,
             sensitivityValue = _settings.value.shakeSensitivity,
         )
+    }
+
+    fun setAccentColor(accentColor: AppAccentColor) {
+        viewModelScope.launch { prefs.setAccentColor(accentColor) }
+    }
+
+    fun setCustomBackgroundUri(uri: String?) {
+        viewModelScope.launch { prefs.setCustomBackgroundUri(uri) }
     }
 
     fun markTutorialSeen() {
