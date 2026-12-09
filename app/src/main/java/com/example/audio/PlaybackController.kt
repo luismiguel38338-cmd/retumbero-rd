@@ -73,6 +73,13 @@ class PlaybackController(
     private var sleepFadeSeconds: Int = 60
     private var preSleepFadeVolume: Float? = null
 
+    // Fundidos cortos de experiencia (saltos manuales, iniciar y pausar). Se
+    // multiplican sobre el fundido base ya existente (crossfade/temporizador),
+    // así no sustituyen ni pelean con esos ajustes: solo suavizan la acción.
+    private var transitionJob: Job? = null
+    @Volatile private var baseFadeGain: Float = 1f
+    @Volatile private var transitionGain: Float = 1f
+
     var onTrackStartedCallback: ((Track) -> Unit)? = null
     var onSaveResumeCallback: ((Track, Long, Long) -> Unit)? = null
     var onWidgetSyncCallback: ((Track?, Boolean) -> Unit)? = null
@@ -96,6 +103,10 @@ class PlaybackController(
                 _playbackErrorFlow.value = null
                 startProgressLoop()
             } else {
+                if (transitionJob?.isActive != true) {
+                    transitionGain = 1f
+                    publishFadeGain()
+                }
                 audioProcessor.clearSpectrum()
                 _state.value.currentTrack?.let { tr ->
                     val pos = mediaController?.currentPosition?.coerceAtLeast(0L) ?: _state.value.positionMs
@@ -180,6 +191,63 @@ class PlaybackController(
             },
             ContextCompat.getMainExecutor(context),
         )
+    }
+
+    private fun publishFadeGain() {
+        audioProcessor.setFadeGain((baseFadeGain * transitionGain).coerceIn(0f, 1f))
+    }
+
+    private fun setBaseFadeGain(gain: Float) {
+        baseFadeGain = gain.coerceIn(0f, 1f)
+        publishFadeGain()
+    }
+
+    private suspend fun rampTransitionGain(target: Float, durationMs: Long) {
+        val startGain = transitionGain
+        val safeDuration = durationMs.coerceAtLeast(1L)
+        val startedAt = System.currentTimeMillis()
+        while (true) {
+            val elapsed = System.currentTimeMillis() - startedAt
+            val fraction = (elapsed.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+            transitionGain = startGain + (target - startGain) * fraction
+            publishFadeGain()
+            if (fraction >= 1f) break
+            delay(20L)
+        }
+    }
+
+    private fun startFadeIn(durationMs: Long = 420L) {
+        transitionJob?.cancel()
+        transitionJob = scope.launch {
+            rampTransitionGain(1f, durationMs)
+        }
+    }
+
+    private fun playWithFadeIn(controller: MediaController) {
+        transitionJob?.cancel()
+        transitionGain = 0f
+        publishFadeGain()
+        controller.play()
+        startFadeIn()
+    }
+
+    private fun pauseWithFadeOut(controller: MediaController) {
+        if (transitionJob?.isActive == true) return
+        transitionJob = scope.launch {
+            rampTransitionGain(0f, 340L)
+            if (controller.isPlaying) controller.pause()
+            transitionGain = 1f
+            publishFadeGain()
+        }
+    }
+
+    private fun transitionTo(action: () -> Unit) {
+        if (transitionJob?.isActive == true) return
+        transitionJob = scope.launch {
+            rampTransitionGain(0f, 220L)
+            action()
+            rampTransitionGain(1f, 320L)
+        }
     }
 
     fun updatePlaybackSettings(
@@ -288,8 +356,11 @@ class PlaybackController(
         controller.setMediaItems(items, safeIndex, startPositionMs.coerceAtLeast(0L))
         controller.prepare()
         applySpeedAndPitchToPlayer(controller)
+        setBaseFadeGain(1f)
+        transitionGain = 0f
+        publishFadeGain()
         controller.play()
-        audioProcessor.setFadeGain(1f)
+        startFadeIn()
         _state.update {
             it.copy(
                 currentTrack = tracks[safeIndex],
@@ -334,18 +405,22 @@ class PlaybackController(
             return
         }
         if (controller.isPlaying) {
-            controller.pause()
+            pauseWithFadeOut(controller)
         } else {
             if (controller.playbackState == Player.STATE_IDLE) {
                 controller.prepare()
             }
-            controller.play()
+            playWithFadeIn(controller)
         }
     }
 
     fun pauseIfPlaying() {
         val controller = mediaController ?: return
         if (controller.isPlaying) {
+            // Pausas del sistema (desconexión, pruebas, etc.): inmediatas, sin fundido.
+            transitionJob?.cancel()
+            transitionGain = 1f
+            publishFadeGain()
             controller.pause()
         }
     }
@@ -354,7 +429,7 @@ class PlaybackController(
         val controller = mediaController ?: return
         if (!controller.isPlaying && controller.mediaItemCount > 0) {
             if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
-            controller.play()
+            playWithFadeIn(controller)
         }
     }
 
@@ -362,8 +437,12 @@ class PlaybackController(
         val controller = mediaController ?: return
         clearAbLoop()
         if (controller.hasNextMediaItem()) {
-            controller.seekToNextMediaItem()
-            if (!controller.isPlaying) controller.play()
+            if (controller.isPlaying) {
+                transitionTo { controller.seekToNextMediaItem() }
+            } else {
+                controller.seekToNextMediaItem()
+                playWithFadeIn(controller)
+            }
         } else if (activeTracks.isNotEmpty()) {
             playTrackList(activeTracks, 0)
         }
@@ -373,10 +452,18 @@ class PlaybackController(
         val controller = mediaController ?: return
         clearAbLoop()
         if (controller.currentPosition > 3500L) {
-            controller.seekTo(0L)
+            if (controller.isPlaying) {
+                transitionTo { controller.seekTo(0L) }
+            } else {
+                controller.seekTo(0L)
+            }
         } else if (controller.hasPreviousMediaItem()) {
-            controller.seekToPreviousMediaItem()
-            if (!controller.isPlaying) controller.play()
+            if (controller.isPlaying) {
+                transitionTo { controller.seekToPreviousMediaItem() }
+            } else {
+                controller.seekToPreviousMediaItem()
+                playWithFadeIn(controller)
+            }
         } else if (activeTracks.isNotEmpty()) {
             playTrackList(activeTracks, activeTracks.lastIndex)
         }
@@ -453,7 +540,7 @@ class PlaybackController(
         fadeOutVolume: Boolean = true,
     ) {
         sleepTimerJob?.cancel()
-        audioProcessor.setFadeGain(1f)
+        setBaseFadeGain(1f)
         preSleepFadeVolume = readSystemVolumeFraction()
 
         if (endOfTrack) {
@@ -493,9 +580,9 @@ class PlaybackController(
                 if (fadeOutVolume && remaining in 1..sleepFadeSeconds) {
                     // Fundido final con la duración elegida por el usuario (10 / 30 / 60 s)
                     val fadeWindow = minOf(sleepFadeSeconds, totalSeconds).toFloat().coerceAtLeast(1f)
-                    audioProcessor.setFadeGain((remaining / fadeWindow).coerceIn(0.05f, 1f))
+                    setBaseFadeGain((remaining / fadeWindow).coerceIn(0.05f, 1f))
                 } else if (!fadeOutVolume && remaining in 1..3) {
-                    audioProcessor.setFadeGain(remaining / 3f)
+                    setBaseFadeGain(remaining / 3f)
                 }
             }
             if (isActive) {
@@ -507,7 +594,7 @@ class PlaybackController(
 
     fun cancelSleepTimer() {
         sleepTimerJob?.cancel()
-        audioProcessor.setFadeGain(1f)
+        setBaseFadeGain(1f)
         preSleepFadeVolume = null
         _state.update {
             it.copy(
@@ -519,7 +606,7 @@ class PlaybackController(
     }
 
     private fun finishSleepTimerAndRestore() {
-        audioProcessor.setFadeGain(1f)
+        setBaseFadeGain(1f)
         preSleepFadeVolume?.let { origVol ->
             // Restaura el volumen del sistema original después de pausar
             setVolumeFraction(origVol)
@@ -568,9 +655,9 @@ class PlaybackController(
                                     dur - pos < cfMs -> ((dur - pos).toFloat() / cfMs.toFloat()).coerceIn(0.15f, 1f)
                                     else -> 1f
                                 }
-                                audioProcessor.setFadeGain(fadeGain)
+                                setBaseFadeGain(fadeGain)
                             } else {
-                                audioProcessor.setFadeGain(1f)
+                                setBaseFadeGain(1f)
                             }
                         }
 
