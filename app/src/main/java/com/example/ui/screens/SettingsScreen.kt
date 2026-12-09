@@ -855,7 +855,7 @@ fun SettingsScreen(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Versión 1.3.1 · Solo música guardada en tu teléfono",
+                            text = "Versión 1.3.2 · Solo música guardada en tu teléfono",
                             color = colors.textSecondary,
                             fontSize = 12.sp,
                         )
