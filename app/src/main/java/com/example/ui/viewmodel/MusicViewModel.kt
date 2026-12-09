@@ -157,6 +157,9 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
     val lyricsTemplateKey: StateFlow<String> = prefs.lyricsTemplateFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, "clasica")
 
+    val lyricsBackgroundModeKey: StateFlow<String> = prefs.lyricsBackgroundModeFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "tema")
+
     val lyricsTextSizeStep: StateFlow<Int> = prefs.lyricsTextSizeFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, 1)
 
@@ -410,6 +413,10 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
 
     fun setLyricsTemplate(key: String) {
         viewModelScope.launch { prefs.setLyricsTemplate(key) }
+    }
+
+    fun setLyricsBackgroundMode(key: String) {
+        viewModelScope.launch { prefs.setLyricsBackgroundMode(key) }
     }
 
     fun setLyricsTextSizeStep(step: Int) {
