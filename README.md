@@ -46,6 +46,20 @@ gradle testDebugUnitTest
 
 En GitHub Actions el proyecto compila mediante `./gradlew assembleDebug` y `./gradlew testDebugUnitTest` (`.github/workflows/build.yml`).
 
+## Mejoras de la versión 1.3.0
+
+Actualización visual y de experiencia sobre las mismas pantallas de siempre (sin pantallas nuevas, sin radio, sin streaming: solo la música guardada en tu teléfono):
+
+- **Botones animados en toda la app:** los botones principales y secundarios de Biblioteca, Reproductor, DSP Motor de Bajo, Ecualizador, Efectos, Ajustes y las pantallas PRO comparten ahora el mismo componente con escala elástica al tocar y degradado de color animado al cambiar de estado (pastillas de presets, tarjetas de la Biblioteca, accesos del Reproductor y del Inicio incluidos).
+- **Color de la aplicación:** en Ajustes → Apariencia puedes elegir el color de acento de toda la app: Rojo LM (el de siempre, por defecto), Azul, Verde, Morado, Dorado o Celeste. El color se aplica a botones, controles deslizantes, estados activos y al mini reproductor, y se guarda en el teléfono.
+- **Fondo personalizado:** en Ajustes → Apariencia puedes poner una foto de tu galería como fondo de la Biblioteca, el Inicio y el Reproductor. La imagen lleva una capa oscura encima para que el texto se lea bien, y con «Quitar fondo» vuelves al negro puro. Si la foto se borra o se pierde el permiso, la app vuelve sola al fondo negro.
+- **Ajustes reorganizados por secciones:** Cuenta, Apariencia, Reproducción, Copia de seguridad y Acerca de, con iconos y tarjetas uniformes. No se quitó ningún ajuste: todo lo de antes sigue ahí.
+- **Reproductor más bonito:** portada más grande con esquinas más redondeadas, sombra que respira al reproducir y se relaja al pausar, icono de reproducir/pausar animado con degradado, mejor jerarquía de título, artista y álbum, y los controles de velocidad y tono, compartir y temporizador agrupados en una tarjeta.
+- **Transiciones suaves entre canciones:** al saltar a la siguiente o anterior con los botones, la canción sale y entra con un fundido corto (aprox. 300–500 ms); también hay fundido al empezar a reproducir y al pausar. El fundido cruzado configurado sigue mandando en el avance automático, igual que antes.
+- **Widget de pantalla de inicio:** el widget (grande 4×2 y compacto 4×1) muestra la canción y el artista con botones de anterior, reproducir/pausar y siguiente, y ahora refleja el color de acento elegido en la marca y en el botón de reproducción.
+- **Tres presets nuevos del ecualizador:** «Voz Clara», «Bocina Pequeña» y «Fiesta», dentro de la especificación de ±8 dB en las 10 y las 31 bandas. Ya son 15 presets en total.
+- Sin cambios en el motor de sonido: se mantienen los valores DSP aprobados (motor de bajo, corte de 45 Hz, ancho 50 %, EQ ISO de 31 bandas ±8 dB, reverb/expansor y limitador de −1 dB).
+
 ## Mejoras de la versión 1.2.0
 
 _Actualización del 2026-12-08 (sin pantallas nuevas: todo vive dentro de Biblioteca, Reproductor, Efectos Espaciales, Ecualizador y Ajustes; sin radio ni streaming; valores DSP aprobados intactos)._
