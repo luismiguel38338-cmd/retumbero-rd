@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,10 +19,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Apps
@@ -97,11 +94,15 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.PlaybackUiState
+import com.example.lyrics.LyricsContent
+import com.example.lyrics.LyricsTemplate
 import com.example.model.RepeatModeState
 import com.example.model.SleepTimerOption
 import com.example.model.UserPlaylist
 import com.example.ui.components.AlbumArtImage
+import com.example.ui.components.AnimatedLyricsView
 import com.example.ui.components.AppPanelCard
+import com.example.ui.components.LyricsPersonalizeSheet
 import com.example.ui.components.CustomBackgroundBackdrop
 import com.example.ui.components.RetumbonSecondaryButton
 import com.example.ui.components.formatSleepRemaining
@@ -133,6 +134,13 @@ fun PlayerScreen(
     isFavorite: Boolean,
     showLyricsSetting: Boolean,
     currentLyrics: String?,
+    lyricsContent: LyricsContent = LyricsContent.None,
+    lyricsTemplateKey: String = "clasica",
+    lyricsTextSizeStep: Int = 1,
+    lyricsSyncOffsetMs: Long = 0L,
+    onLyricsTemplateChange: (String) -> Unit = {},
+    onLyricsTextSizeChange: (Int) -> Unit = {},
+    onLyricsSyncOffsetChange: (Long) -> Unit = {},
     playlists: List<UserPlaylist>,
     hasAudioPermission: Boolean,
     onRequestAudioPermission: () -> Unit,
@@ -172,6 +180,8 @@ fun PlayerScreen(
 
     var menuExpanded by remember { mutableStateOf(false) }
     var showingLyricsPanel by remember { mutableStateOf(false) }
+    var showLyricsPersonalize by remember { mutableStateOf(false) }
+    val lyricsTemplate = LyricsTemplate.fromKey(lyricsTemplateKey)
     var showAddPlaylistDialog by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
@@ -275,7 +285,7 @@ fun PlayerScreen(
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            if (showingLyricsPanel) "Ver portada" else "Ver letra incrustada",
+                                            if (showingLyricsPanel) "Ver portada" else "Ver letras",
                                             color = Color.White,
                                         )
                                     },
@@ -505,35 +515,20 @@ fun PlayerScreen(
                     },
             ) {
                 if (showingLyricsPanel && showLyricsSetting) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(Color(0xFF121215))
-                            .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
-                            .padding(16.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState()),
-                        ) {
-                            Text(
-                                text = "LETRA LOCAL",
-                                color = colors.accentBright,
-                                fontFamily = JetBrainsMonoFamily,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = currentLyrics ?: "Este archivo local no incluye letra incrustada.\n\nFormato: ${track?.formatLabel ?: "Audio local"}",
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                lineHeight = 22.sp,
-                            )
-                        }
-                    }
+                    // Letras animadas (v1.4.0): ocupan el área de la portada; al
+                    // tocarlas se abre la hoja «Personalizar». El clic lo consume
+                    // la propia vista, así que no vuelve a la portada.
+                    AnimatedLyricsView(
+                        content = lyricsContent,
+                        positionMs = playbackState.positionMs,
+                        template = lyricsTemplate,
+                        textSizeStep = lyricsTextSizeStep,
+                        syncOffsetMs = lyricsSyncOffsetMs,
+                        accentColor = colors.accent,
+                        accentBrightColor = colors.accentBright,
+                        onPersonalizeClick = { showLyricsPersonalize = true },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 } else {
                     AlbumArtImage(
                         artUri = track?.albumArtUri,
@@ -780,6 +775,15 @@ fun PlayerScreen(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (showLyricsSetting) {
+                        RetumbonSecondaryButton(
+                            text = if (showingLyricsPanel) "Ver portada" else "Letras",
+                            icon = Icons.Rounded.Lyrics,
+                            onClick = { showingLyricsPanel = !showingLyricsPanel },
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "player_card_lyrics",
+                        )
+                    }
                     RetumbonSecondaryButton(
                         text = "Velocidad y tono",
                         icon = Icons.Rounded.Speed,
@@ -815,6 +819,20 @@ fun PlayerScreen(
                 onTabSelected = onNavigateTab,
             )
         }
+    }
+
+    if (showLyricsPersonalize) {
+        LyricsPersonalizeSheet(
+            templateKey = lyricsTemplateKey,
+            textSizeStep = lyricsTextSizeStep,
+            syncOffsetMs = lyricsSyncOffsetMs,
+            accentColor = colors.accent,
+            accentBrightColor = colors.accentBright,
+            onTemplateChange = onLyricsTemplateChange,
+            onTextSizeChange = onLyricsTextSizeChange,
+            onSyncOffsetChange = onLyricsSyncOffsetChange,
+            onDismiss = { showLyricsPersonalize = false },
+        )
     }
 
     if (showSpeedDialog) {
