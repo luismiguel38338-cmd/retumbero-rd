@@ -31,6 +31,7 @@ import com.example.model.Track
 import com.example.model.TrackMetadataOverride
 import com.example.model.UserPlaylist
 import com.example.model.VoiceRecordingItem
+import com.example.ui.theme.AppAccentColor
 import com.example.model.interpolate10To31
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -48,6 +49,8 @@ class PreferencesRepository(private val context: Context) {
     }
 
     private object Keys {
+        val APP_ACCENT_COLOR = stringPreferencesKey("app_accent_color")
+        val CUSTOM_BACKGROUND_URI = stringPreferencesKey("custom_background_uri")
         val TUTORIAL_SEEN = booleanPreferencesKey("tutorial_seen")
         val TERMS_ACCEPTED = booleanPreferencesKey("terms_accepted")
         val INITIAL_SETUP_COMPLETED = booleanPreferencesKey("initial_setup_completed")
@@ -158,6 +161,16 @@ class PreferencesRepository(private val context: Context) {
         val LIVE_SWEEP_HZ = floatPreferencesKey("live_proc_sweep_hz")
         val LIVE_WIDE_PCT = intPreferencesKey("live_proc_wide_pct")
         val LIVE_RESTORER_LEVEL = intPreferencesKey("live_proc_restorer_level")
+    }
+
+    /** Apariencia elegida por el usuario; no forma parte de AppSettings ni de la copia DSP. */
+    val accentColorFlow: Flow<AppAccentColor> = context.retumberoDataStore.data.map { prefs ->
+        AppAccentColor.fromKey(prefs[Keys.APP_ACCENT_COLOR])
+    }
+
+    /** URI persistente de la imagen de fondo; null significa fondo negro puro. */
+    val customBackgroundUriFlow: Flow<String?> = context.retumberoDataStore.data.map { prefs ->
+        prefs[Keys.CUSTOM_BACKGROUND_URI]?.takeIf { it.isNotBlank() }
     }
 
     val tutorialSeenFlow: Flow<Boolean> = context.retumberoDataStore.data.map { prefs ->
@@ -430,6 +443,17 @@ class PreferencesRepository(private val context: Context) {
         "Balada" to EqPreset.FLAT.name,
         "Electrónica" to EqPreset.HEAVY_BASS.name,
     )
+
+    suspend fun setAccentColor(accentColor: AppAccentColor) {
+        context.retumberoDataStore.edit { it[Keys.APP_ACCENT_COLOR] = accentColor.key }
+    }
+
+    suspend fun setCustomBackgroundUri(uri: String?) {
+        context.retumberoDataStore.edit { prefs ->
+            if (uri.isNullOrBlank()) prefs.remove(Keys.CUSTOM_BACKGROUND_URI)
+            else prefs[Keys.CUSTOM_BACKGROUND_URI] = uri
+        }
+    }
 
     suspend fun setTutorialSeen(seen: Boolean) {
         context.retumberoDataStore.edit { it[Keys.TUTORIAL_SEEN] = seen }
