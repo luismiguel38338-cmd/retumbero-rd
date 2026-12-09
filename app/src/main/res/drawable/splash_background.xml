@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Fondo de ventana de arranque (v1.3.1): lo primero que pinta Android, antes
-  del primer fotograma de Compose. Fondo oscuro de la marca con el logo
+  Fondo de ventana de arranque: lo primero que pinta Android, antes del
+  primer fotograma de Compose. Fondo oscuro de la marca con el logo
   centrado, para que el arranque en frío nunca muestre una pantalla negra
   mientras la app y la biblioteca cargan por detrás.
+
+  v1.3.2 — CORRECCIÓN DEL CIERRE AL ABRIR: la versión anterior traía un
+  <bitmap android:src="@mipmap/ic_launcher">. En API 26+ ese mipmap es un
+  icono adaptativo (XML), no un mapa de bits, y al inflar el fondo de la
+  ventana en teléfonos reales la app se cerraba al abrir, siempre
+  («RETUMBÓN RD continúa fallando»). Ahora el logo es el vector propio
+  @drawable/splash_logo, sin referencias a mipmap.
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
@@ -11,9 +18,9 @@
             <solid android:color="#0D0D0F" />
         </shape>
     </item>
-    <item>
-        <bitmap
-            android:gravity="center"
-            android:src="@mipmap/ic_launcher" />
-    </item>
+    <item
+        android:width="108dp"
+        android:height="108dp"
+        android:drawable="@drawable/splash_logo"
+        android:gravity="center" />
 </layer-list>
