@@ -47,6 +47,21 @@ gradle testDebugUnitTest
 
 En GitHub Actions el proyecto compila mediante `./gradlew assembleDebug` y `./gradlew testDebugUnitTest` (`.github/workflows/build.yml`).
 
+## Mejoras de la versión 1.4.1
+
+- **Las plantillas de las letras, ahora IGUAL que en el video del dueño:** la hoja «Personalizar» trae las **siete plantillas del video, en su mismo orden y con sus mismos nombres**: **Ancho** (letras blancas muy grandes y anchas, palabra actual en el color de acento), **Chuyin** (fondo rojo vino, letras **doradas**), **Lluvia** (fondo azul grisáceo con rayas de lluvia tenues, letras azul pálido y palabra actual en cian brillante), **Burbuja** (globos de chat), **CRT** (verde retro mono sobre negro), **Prohibida** (fondo negro, letras **rojas** fuertes, palabra actual en blanco) y **Garabato** (letra a mano sobre crema). Las de la casa, **Clásica** y **Neón**, quedan como extras al final.
+- **La «Vino» de la v1.4.0 ahora se llama «Chuyin»:** es la misma plantilla con el nombre del video; la clave guardada no cambia, así que quien la tenía elegida la sigue teniendo elegida sin tocar nada.
+- **Panel reorganizado como el del video:** cuatro secciones en el mismo orden — **Diseño** (plantillas), **Fondo**, **Texto** (tamaño) y **Sync** (ajuste de ±0,5 s).
+- **Sección «Fondo» nueva:** tres opciones guardadas — **Del tema** (el fondo propio de la plantilla), **Negro** (negro puro) y **Transparente** (deja ver el fondo del reproductor, incluida la foto personalizada si hay una puesta).
+
+## Mejoras de la versión 1.4.0
+
+- **Letras animadas con personalización (como el video que enseñó el dueño):** el botón **«Letras»** del reproductor cambia la portada por la letra animada: la línea actual va **grande**, la **palabra que suena se resalta** en el color de acento y la lista se desplaza sola siguiendo la canción. Tocar la letra (o el chip «Personalizar») abre la hoja de personalización.
+- **Fuentes de letra 100 % locales y honestas:** la letra sale del **archivo `.lrc`** que vive junto a la canción (misma carpeta y mismo nombre, con etiquetas de palabra `<mm:ss.xx>` cuando las trae) o de la **letra incrustada** en el audio si viene en formato LRC. Sin tiempos → se muestra como texto fijo desplazable. Sin letra guardada → aviso honesto que explica cómo agregarla. **Nunca se descarga ni se inventa letra de internet.** Si el archivo no trae tiempos por palabra, la duración de cada línea se reparte entre sus palabras.
+- **6 plantillas persistentes** (DataStore), cada una con su fondo, colores y fuente: **Clásica** (blanco sobre oscuro), **Vino** (fondo rojo oscuro, letras doradas), **CRT** (verde retro mono sobre negro), **Burbuja** (globos de chat verdes), **Garabato** (letra a mano sobre crema) y **Neón** (texto con brillo en el color de acento).
+- **Tamaño del texto en 3 pasos** (Pequeño / Mediano / Grande) y **ajuste de sincronización global** en pasos de **0,5 s** (de −30 s a +30 s), guardados: si una letra va adelantada o atrasada, se corrige una vez y queda para todas.
+- La carga de la letra va siempre protegida: un `.lrc` o una etiqueta dañados jamás tumban la reproducción; simplemente cuentan como «sin letra».
+
 ## Mejoras de la versión 1.3.2
 
 - **Corrección del cierre al abrir («RETUMBÓN RD continúa fallando»):** el fondo de ventana de arranque estrenado en la v1.3.1 referenciaba el icono de la app (`@mipmap/ic_launcher`) como mapa de bits, pero en Android 8+ ese icono es adaptativo (un XML, no una imagen) y al inflar el fondo en teléfonos reales la app se cerraba al abrir, siempre. El logo del arranque es ahora un vector propio (`splash_logo.xml`: bocina con ondas en el rojo de la casa) y el fondo ya no toca ningún mipmap.
