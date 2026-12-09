@@ -41,6 +41,8 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
@@ -52,20 +54,28 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.auth.FirebaseConfig
+import com.example.auth.GoogleSignIn
 import com.example.model.AppSettings
 import com.example.ui.components.AppPanelCard
 import com.example.ui.components.AppSectionHeader
@@ -79,6 +89,9 @@ import com.example.ui.navigation.RetumberoRoute
 import com.example.ui.theme.LocalRetumberoColors
 import com.example.ui.theme.AppAccentColor
 import com.example.ui.theme.SpaceGroteskFamily
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import kotlinx.coroutines.launch
 
 /**
  * Pantalla 7 (PDF pág. 9): AJUSTES.
@@ -136,6 +149,37 @@ fun SettingsScreen(
     var backupStatus by remember { mutableStateOf<String?>(null) }
 
     val context = LocalContext.current
+    val firebaseConfigured = remember(context) { FirebaseConfig.isConfigured(context) }
+    val firebaseAuth = remember(firebaseConfigured) {
+        if (firebaseConfigured) {
+            runCatching { FirebaseAuth.getInstance() }.getOrNull()
+        } else {
+            null
+        }
+    }
+    var googleUser by remember(firebaseAuth) {
+        mutableStateOf<FirebaseUser?>(firebaseAuth?.currentUser)
+    }
+    var googleSigningIn by remember { mutableStateOf(false) }
+    var googleAuthError by remember { mutableStateOf<String?>(null) }
+    val googleAuthScope = rememberCoroutineScope()
+
+    DisposableEffect(firebaseAuth) {
+        val listener = firebaseAuth?.let { auth ->
+            FirebaseAuth.AuthStateListener { updatedAuth ->
+                googleUser = updatedAuth.currentUser
+            }
+        }
+        if (firebaseAuth != null && listener != null) {
+            firebaseAuth.addAuthStateListener(listener)
+        }
+        onDispose {
+            if (firebaseAuth != null && listener != null) {
+                firebaseAuth.removeAuthStateListener(listener)
+            }
+        }
+    }
+
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
@@ -202,11 +246,142 @@ fun SettingsScreen(
 
             AppSectionHeader(
                 title = "Cuenta",
-                subtitle = "Términos y configuración inicial de tu app",
+                subtitle = "Google, términos y configuración inicial de tu app",
                 icon = Icons.Rounded.AccountCircle,
             )
 
             Spacer(modifier = Modifier.height(8.dp))
+
+            AppPanelCard {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Cuenta de Google",
+                        color = colors.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "Opcional: entra con tu cuenta de Google. La app funciona igual sin cuenta.",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    val signedInUser = googleUser
+                    if (signedInUser != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (signedInUser.photoUrl != null) {
+                                AsyncImage(
+                                    model = signedInUser.photoUrl,
+                                    contentDescription = "Foto de perfil de Google",
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF2A2A32)),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.AccountCircle,
+                                    contentDescription = "Cuenta de Google",
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(52.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = signedInUser.displayName?.takeIf { it.isNotBlank() }
+                                        ?: "Cuenta de Google",
+                                    color = colors.textPrimary,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = signedInUser.email ?: "Sin correo visible",
+                                    color = colors.textSecondary,
+                                    fontSize = 12.5.sp,
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        RetumbonSecondaryButton(
+                            text = "Cerrar sesión",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                firebaseAuth?.signOut()
+                                googleUser = null
+                                googleAuthError = null
+                            },
+                            testTag = "settings_google_sign_out_button",
+                        )
+                    } else {
+                        Button(
+                            onClick = {
+                                if (firebaseAuth != null && !googleSigningIn) {
+                                    googleSigningIn = true
+                                    googleAuthError = null
+                                    googleAuthScope.launch {
+                                        val result = GoogleSignIn.signIn(context)
+                                        googleSigningIn = false
+                                        result
+                                            .onSuccess { signedIn -> googleUser = signedIn }
+                                            .onFailure { error -> googleAuthError = error.message }
+                                    }
+                                }
+                            },
+                            enabled = firebaseConfigured && firebaseAuth != null && !googleSigningIn,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("settings_google_sign_in_button"),
+                            shape = RoundedCornerShape(999.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = Color(0xFF1F1F1F),
+                                disabledContainerColor = Color(0xFFE7E7E7),
+                                disabledContentColor = Color(0xFF73737A),
+                            ),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_google_g),
+                                contentDescription = "Google",
+                                tint = Color.Unspecified,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = if (googleSigningIn) "Iniciando sesión…" else "Continuar con Google",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        if (!firebaseConfigured || firebaseAuth == null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Firebase todavía no está configurado en esta compilación " +
+                                    "(falta google-services.json). El botón está deshabilitado y la app " +
+                                    "sigue funcionando sin cuenta.",
+                                color = colors.textSecondary,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+
+                    if (!googleAuthError.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "⚠️ $googleAuthError",
+                            color = Color(0xFFFF8A80),
+                            fontSize = 12.sp,
+                            modifier = Modifier.testTag("settings_google_auth_error"),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Opciones legales y de bienvenida inicial solicitadas en el flujo de Ajustes
             Column(
