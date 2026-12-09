@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -133,6 +135,7 @@ fun LibraryScreen(
     onClearGenreFilter: () -> Unit,
     onPlayTrack: (Track, List<Track>) -> Unit,
     onPlayAllShuffled: (List<Track>) -> Unit,
+    onPlayAllInOrder: (List<Track>) -> Unit = {},
     onPlayNextInQueue: (Track) -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onCreatePlaylist: (String, Long?) -> Unit,
@@ -175,6 +178,7 @@ fun LibraryScreen(
     var pendingTrackForPlaylist by remember { mutableStateOf<Track?>(null) }
     var detailsTrack by remember { mutableStateOf<Track?>(null) }
     var recentOnly by remember { mutableStateOf(false) }
+    var favoritesOnly by remember { mutableStateOf(false) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var showDuplicatesDialog by remember { mutableStateOf(false) }
 
@@ -299,10 +303,26 @@ fun LibraryScreen(
                 ) {
                     LibraryHubCard(
                         title = "REPRODUCIR TODO",
-                        subtitle = "${allTracks.size} canciones",
+                        subtitle = "${allTracks.size} canciones en orden",
                         icon = Icons.Rounded.PlayArrow,
                         highlighted = true,
                         testTag = "hub_card_play_all",
+                        onClick = {
+                            if (allTracks.isNotEmpty()) {
+                                // v1.3.1: «Reproducir todo» ahora reproduce EN ORDEN;
+                                // antes llamaba a la reproducción aleatoria.
+                                onPlayAllInOrder(allTracks)
+                                onOpenPlayer()
+                            } else if (!hasAudioPermission) {
+                                onRequestAudioPermission()
+                            }
+                        },
+                    )
+                    LibraryHubCard(
+                        title = "ALEATORIO",
+                        subtitle = "Toda tu música mezclada",
+                        icon = Icons.Rounded.Shuffle,
+                        testTag = "hub_card_shuffle_all",
                         onClick = {
                             if (allTracks.isNotEmpty()) {
                                 onPlayAllShuffled(allTracks)
@@ -438,24 +458,76 @@ fun LibraryScreen(
                     when (activeSection) {
                         LibraryHubSection.SONGS -> {
                             val baseList = if (searchQuery.isNotBlank() || activeGenreFilter != "Todas") tracks else allTracks
-                            val listToShow = if (recentOnly) baseList.filter { it.id in newTrackIds } else baseList
+                            val listToShow = when {
+                                favoritesOnly -> baseList.filter { it.id in favoriteIds }
+                                recentOnly -> baseList.filter { it.id in newTrackIds }
+                                else -> baseList
+                            }
                             Column(modifier = Modifier.fillMaxSize()) {
+                                // Acciones rápidas (v1.3.1): reproducen la lista
+                                // filtrada que se está viendo, en orden o mezclada.
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    RetumbonPrimaryButton(
+                                        text = "▶ Reproducir todo",
+                                        onClick = {
+                                            if (listToShow.isNotEmpty()) {
+                                                onPlayAllInOrder(listToShow)
+                                                onOpenPlayer()
+                                            }
+                                        },
+                                        enabled = listToShow.isNotEmpty(),
+                                        modifier = Modifier.weight(1f),
+                                        testTag = "library_play_all_button",
+                                    )
+                                    RetumbonSecondaryButton(
+                                        text = "🔀 Aleatorio",
+                                        onClick = {
+                                            if (listToShow.isNotEmpty()) {
+                                                onPlayAllShuffled(listToShow)
+                                                onOpenPlayer()
+                                            }
+                                        },
+                                        enabled = listToShow.isNotEmpty(),
+                                        modifier = Modifier.weight(1f),
+                                        testTag = "library_shuffle_all_button",
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
                                         .padding(horizontal = 16.dp, vertical = 4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     LibraryFilterChip(
                                         label = "Todas",
-                                        selected = !recentOnly,
-                                        onClick = { recentOnly = false },
+                                        selected = !recentOnly && !favoritesOnly,
+                                        onClick = {
+                                            recentOnly = false
+                                            favoritesOnly = false
+                                        },
+                                    )
+                                    LibraryFilterChip(
+                                        label = "Favoritos",
+                                        selected = favoritesOnly,
+                                        onClick = {
+                                            favoritesOnly = true
+                                            recentOnly = false
+                                        },
                                     )
                                     LibraryFilterChip(
                                         label = "Añadidas recientemente",
                                         selected = recentOnly,
-                                        onClick = { recentOnly = true },
+                                        onClick = {
+                                            recentOnly = true
+                                            favoritesOnly = false
+                                        },
                                     )
                                     LibraryFilterChip(
                                         label = "Duplicados (${duplicateGroups.size})",
@@ -465,10 +537,13 @@ fun LibraryScreen(
                                 }
                                 if (listToShow.isEmpty()) {
                                     EmptyLibraryBox(
-                                        if (recentOnly) {
-                                            "No hay canciones añadidas en los últimos 7 días."
-                                        } else {
-                                            "No hay canciones locales disponibles en el teléfono."
+                                        when {
+                                            favoritesOnly ->
+                                                "Todavía no tienes canciones favoritas. Toca el corazón en el reproductor para marcarlas."
+                                            recentOnly ->
+                                                "No hay canciones añadidas en los últimos 7 días."
+                                            else ->
+                                                "No hay canciones locales disponibles en el teléfono."
                                         }
                                     )
                                 } else {
