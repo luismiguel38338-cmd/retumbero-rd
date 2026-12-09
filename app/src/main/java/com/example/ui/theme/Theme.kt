@@ -28,16 +28,22 @@ val LocalRetumberoColors = staticCompositionLocalOf { RetumberoColors() }
 
 @Composable
 fun RetumberoTheme(
+    accentColor: AppAccentColor = AppAccentColor.ROJO_LM,
     content: @Composable () -> Unit,
 ) {
-    val customColors = RetumberoColors()
+    val customColors = RetumberoColors(
+        accent = accentColor.accent,
+        accentBright = accentColor.accentBright,
+        accentDeep = accentColor.accentDeep,
+        ledGlow = accentColor.accentBright,
+    )
 
     val colorScheme = darkColorScheme(
-        primary = RetumberoOrange,
+        primary = accentColor.accent,
         onPrimary = Color.White,
-        primaryContainer = RetumberoOrangeDeep,
+        primaryContainer = accentColor.accentDeep,
         onPrimaryContainer = Color.White,
-        secondary = RetumberoOrangeBright,
+        secondary = accentColor.accentBright,
         onSecondary = Color.White,
         background = ObsidianBg,
         onBackground = TextPrimary,
