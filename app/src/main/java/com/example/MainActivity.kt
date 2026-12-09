@@ -243,6 +243,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val settings by viewModel.appSettings.collectAsStateWithLifecycle()
+            val accentColor by viewModel.accentColor.collectAsStateWithLifecycle()
 
             DisposableEffect(settings.keepScreenOn) {
                 if (settings.keepScreenOn) {
@@ -255,7 +256,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            RetumberoTheme {
+            RetumberoTheme(accentColor = accentColor) {
                 RetumberoRoot(viewModel = viewModel)
             }
         }
@@ -390,6 +391,8 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
     val bassMeterBars by viewModel.bassMeterBars.collectAsStateWithLifecycle()
     val fxState by viewModel.soundEffectsState.collectAsStateWithLifecycle()
     val settings by viewModel.appSettings.collectAsStateWithLifecycle()
+    val accentColor by viewModel.accentColor.collectAsStateWithLifecycle()
+    val customBackgroundUri by viewModel.customBackgroundUri.collectAsStateWithLifecycle()
     val sourceMode by viewModel.sourceMode.collectAsStateWithLifecycle()
     val stereoFlash by viewModel.stereoStatusFlash.collectAsStateWithLifecycle()
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
@@ -479,6 +482,7 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                     ) {
                     composable<RetumberoRoute.Home> {
                         HomeScreen(
+                            customBackgroundUri = customBackgroundUri,
                             playbackState = playbackState,
                             tracks = homeTracks,
                             equalizerState = eqState,
@@ -526,6 +530,7 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                     composable<RetumberoRoute.Player> {
                         val isFav = playbackState.currentTrack?.id?.let { it in favoriteIds } ?: false
                         PlayerScreen(
+                            customBackgroundUri = customBackgroundUri,
                             playbackState = playbackState,
                             playbackErrorMessage = playbackErrorMessage,
                             isFavorite = isFav,
@@ -659,6 +664,7 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                         val args = entry.toRoute<RetumberoRoute.Library>()
                         val newIds = remember(newTracksList) { newTracksList.map { it.id }.toSet() }
                         LibraryScreen(
+                            customBackgroundUri = customBackgroundUri,
                             focusSearchOnStart = args.focusSearch,
                             searchQuery = searchQuery,
                             activeGenreFilter = settings.genreFilter,
@@ -743,6 +749,10 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                     composable<RetumberoRoute.Settings> {
                         SettingsScreen(
                             settings = settings,
+                            accentColor = accentColor,
+                            customBackgroundUri = customBackgroundUri,
+                            onAccentColorChange = viewModel::setAccentColor,
+                            onCustomBackgroundChange = viewModel::setCustomBackgroundUri,
                             bassEngineEnabled = bassEngineState.enabled,
                             sleepRemainingSec = playbackState.sleepTimerRemainingSec,
                             onToggleBassEngine = viewModel::setBassEngineEnabled,
