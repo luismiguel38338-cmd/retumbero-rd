@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "928043841999",
+    "project_id": "retumbon-rd",
+    "storage_bucket": "retumbon-rd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:928043841999:android:07a8b1bcb28974a3c67aba",
+        "android_client_info": {
+          "package_name": "com.lmproduce.retumbonrd"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "928043841999-q29e31sfpte8quq9lsqrbmh27870m9g5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.lmproduce.retumbonrd",
+            "certificate_hash": "41e4eb13881c757a5333f40c006620a22be5c2ca"
+          }
+        },
+        {
+          "client_id": "928043841999-ktkotq2hudag670dc4kvt3msrertcefs.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDCDhB7JfotwfZqt0aj_sDo6E3MwUk9arg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "928043841999-ktkotq2hudag670dc4kvt3msrertcefs.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
