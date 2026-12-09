@@ -80,6 +80,9 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
     val termsAccepted: StateFlow<Boolean?> = prefs.termsAcceptedFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    val accountStepCompleted: StateFlow<Boolean?> = prefs.accountStepCompletedFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     val initialSetupCompleted: StateFlow<Boolean?> = prefs.initialSetupCompletedFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -400,6 +403,11 @@ class MusicViewModel(val container: AppContainer) : ViewModel() {
 
     fun acceptTermsAndContinue() {
         viewModelScope.launch { prefs.setTermsAccepted(true) }
+    }
+
+    /** Paso de Cuenta del primer inicio: se marca cumplido entre o no entre con cuenta. */
+    fun completeAccountStep() {
+        viewModelScope.launch { prefs.setAccountStepCompleted(true) }
     }
 
     fun withdrawTermsConsent() {
