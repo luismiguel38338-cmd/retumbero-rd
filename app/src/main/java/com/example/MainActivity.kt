@@ -410,6 +410,10 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
     val spectrumBars by viewModel.spectrumBars.collectAsStateWithLifecycle()
     val currentLyrics by viewModel.currentLyrics.collectAsStateWithLifecycle()
+    val currentLyricsContent by viewModel.currentLyricsContent.collectAsStateWithLifecycle()
+    val lyricsTemplateKey by viewModel.lyricsTemplateKey.collectAsStateWithLifecycle()
+    val lyricsTextSizeStep by viewModel.lyricsTextSizeStep.collectAsStateWithLifecycle()
+    val lyricsSyncOffsetMs by viewModel.lyricsSyncOffsetMs.collectAsStateWithLifecycle()
     val audioSessionId by viewModel.audioSessionIdFlow.collectAsStateWithLifecycle()
     val partyVisualizerFrame by viewModel.partyVisualizerFrame.collectAsStateWithLifecycle()
     val partyBassLights by viewModel.partyBassLights.collectAsStateWithLifecycle()
@@ -560,6 +564,13 @@ private fun RetumberoRoot(viewModel: MusicViewModel) {
                             isFavorite = isFav,
                             showLyricsSetting = settings.showLyrics,
                             currentLyrics = currentLyrics,
+                            lyricsContent = currentLyricsContent,
+                            lyricsTemplateKey = lyricsTemplateKey,
+                            lyricsTextSizeStep = lyricsTextSizeStep,
+                            lyricsSyncOffsetMs = lyricsSyncOffsetMs,
+                            onLyricsTemplateChange = viewModel::setLyricsTemplate,
+                            onLyricsTextSizeChange = viewModel::setLyricsTextSizeStep,
+                            onLyricsSyncOffsetChange = viewModel::setLyricsSyncOffsetMs,
                             playlists = playlists,
                             hasAudioPermission = hasAudioPermission,
                             onRequestAudioPermission = ::launchAudioPermissionDialog,
