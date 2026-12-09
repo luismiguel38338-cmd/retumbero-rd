@@ -27,6 +27,7 @@ class ShakeDetectorManager(
     private var sensitivity: Float = 0.65f // 0.2 (hard shake) .. 1.0 (light shake)
 
     private var lastShakePeakMs = 0L
+    private var lastActionMs = 0L
     private var pendingShakeCount = 0
     private var resolveShakeJob: Job? = null
 
@@ -59,6 +60,9 @@ class ShakeDetectorManager(
         // Higher sensitivity -> lower gForce threshold (from ~2.7g down to ~1.55g)
         val threshold = 2.85f - (sensitivity * 1.30f)
         val now = System.currentTimeMillis()
+        // Debounce de ~1 s tras cada cambio de canción: un solo agite no puede
+        // saltar varias canciones seguidas por el rebote del movimiento.
+        if (now - lastActionMs < 1000L) return
         if (gForce >= threshold && (now - lastShakePeakMs) > 220L) {
             lastShakePeakMs = now
             pendingShakeCount++
@@ -68,8 +72,10 @@ class ShakeDetectorManager(
                 val count = pendingShakeCount
                 pendingShakeCount = 0
                 if (count >= 2) {
+                    lastActionMs = System.currentTimeMillis()
                     onDoubleShake()
                 } else if (count == 1) {
+                    lastActionMs = System.currentTimeMillis()
                     onSingleShake()
                 }
             }
