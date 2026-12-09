@@ -55,7 +55,7 @@ import kotlinx.coroutines.delay
 /**
  * Pantalla 1: BIENVENIDA con LOGO ANIMADO (v1.3.1) — cabeza del flujo de
  * entrada. El logo entra con escala y desvanecido, un anillo pulsa suave
- * detrás y un barrido de luz cruza el emblema una vez; dura ~1,5 s y se puede
+ * detrás y un barrido de luz cruza el emblema una vez; dura ~1,2 s y se puede
  * saltar con un toque. Mientras tanto la biblioteca carga por detrás, fuera
  * de la ruta crítica: el primer fotograma nunca es una pantalla negra porque
  * el tema de la ventana ya trae el fondo oscuro con el logo (windowBackground).
@@ -63,7 +63,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun SplashScreen(
     onFinished: () -> Unit,
-    durationMs: Long = 1500L,
+    durationMs: Long = 1200L,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalRetumberoColors.current
